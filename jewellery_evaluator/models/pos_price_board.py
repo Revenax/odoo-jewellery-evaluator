@@ -45,3 +45,15 @@ class PosSessionPriceBoard(models.Model):
             except (requests.exceptions.RequestException, ValueError):
                 snapshot = None
         return price_board(snapshot, sell)
+
+    @api.model
+    def get_jewellery_gold_price(self):
+        """Lightweight 21K gold price lookup for the 10-second POS auto-reload poller."""
+        try:
+            return float(
+                self.env['ir.config_parameter'].sudo().get_param(
+                    'jewellery_evaluator.fallback_price'
+                ) or 0
+            )
+        except (TypeError, ValueError):
+            return 0.0

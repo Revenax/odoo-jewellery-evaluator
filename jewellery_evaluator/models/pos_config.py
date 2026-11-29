@@ -5,7 +5,7 @@
 
 import json
 
-from odoo import fields, models
+from odoo import _, api, fields, models
 
 from ..utils import sha1_hex
 from .pos_cash_ops import owner_journal_domain, vault_foreign_journal_domain
@@ -135,3 +135,40 @@ class PosConfig(models.Model):
                 pos_config.jewellery_vault_boxes
             )
         return read_records
+
+    def action_force_reload_pos(self, full=False):
+        """Broadcast FORCE_RELOAD_DATA over bus.bus to each POS config in self."""
+        payload = {"full": bool(full)}
+        for config in self:
+            config._notify("FORCE_RELOAD_DATA", payload)
+        return len(self)
+
+    def _reload_notification(self, count, full):
+        kind = _("Full Reload") if full else _("Limited Reload")
+        return {
+            "type": "ir.actions.client",
+            "tag": "display_notification",
+            "params": {
+                "title": kind,
+                "message": _("%(kind)s sent to %(n)d POS register(s).", kind=kind, n=count),
+                "type": "success",
+                "sticky": False,
+            },
+        }
+
+    def action_force_limited_reload(self):
+        count = self.action_force_reload_pos(full=False)
+        return self._reload_notification(count, full=False)
+
+    def action_force_full_reload(self):
+        count = self.action_force_reload_pos(full=True)
+        return self._reload_notification(count, full=True)
+
+    @api.model
+    def action_force_reload_all_open_pos(self, full=False):
+        """Broadcast a limited or full reload to every open POS register."""
+        configs = self.search([("current_session_state", "=", "opened")])
+        if not configs:
+            configs = self.search([])
+        count = configs.action_force_reload_pos(full=full)
+        return self._reload_notification(count, full=full)

@@ -81,6 +81,7 @@
             'jewellery_evaluator/static/src/js/pos_ledger.js',
             'jewellery_evaluator/static/src/js/pos_badge_login.js',
             'jewellery_evaluator/static/src/js/pos_price_board.js',
+            'jewellery_evaluator/static/src/js/pos_remote_reload.js',
             'jewellery_evaluator/static/src/xml/manager_override_popup.xml',
             'jewellery_evaluator/static/src/xml/orderline_below_min.xml',
             'jewellery_evaluator/static/src/xml/pos_helpers.xml',

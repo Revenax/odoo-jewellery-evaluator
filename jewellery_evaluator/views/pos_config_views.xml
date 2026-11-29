@@ -20,8 +20,43 @@
                     <setting string="Require Customer" help="Require customer for orders in this point of sale: Optional, Required before paying, or Required before starting the order.">
                         <field name="require_customer" widget="radio" class="o_light_label"/>
                     </setting>
+                    <setting string="Remote Reload" help="Push a Limited or Full data reload to this open POS register over WebSocket.">
+                        <div class="d-flex gap-2 mt-1">
+                            <button name="action_force_limited_reload" type="object" string="Limited Reload" class="btn-secondary"/>
+                            <button name="action_force_full_reload" type="object" string="Full Reload" class="btn-primary"/>
+                        </div>
+                    </setting>
                 </div>
             </xpath>
         </field>
     </record>
+
+    <record id="action_server_pos_limited_reload_all" model="ir.actions.server">
+        <field name="name">Limited Reload All POS</field>
+        <field name="model_id" ref="point_of_sale.model_pos_config"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_force_reload_all_open_pos(full=False)</field>
+    </record>
+
+    <record id="action_server_pos_full_reload_all" model="ir.actions.server">
+        <field name="name">Full Reload All POS</field>
+        <field name="model_id" ref="point_of_sale.model_pos_config"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_force_reload_all_open_pos(full=True)</field>
+    </record>
+
+    <menuitem id="menu_pos_remote_reload_root"
+              name="Remote POS Reload"
+              parent="point_of_sale.menu_point_config_product"
+              sequence="95"/>
+    <menuitem id="menu_pos_limited_reload_all"
+              name="Limited Reload All POS"
+              parent="menu_pos_remote_reload_root"
+              action="action_server_pos_limited_reload_all"
+              sequence="10"/>
+    <menuitem id="menu_pos_full_reload_all"
+              name="Full Reload All POS"
+              parent="menu_pos_remote_reload_root"
+              action="action_server_pos_full_reload_all"
+              sequence="20"/>
 </odoo>
