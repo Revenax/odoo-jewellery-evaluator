@@ -3,7 +3,11 @@
 # Author: Mohamed A. Abdallah
 # Website: https://www.revenax.com
 
-from . import (
+from . import sentry_setup
+
+sentry_setup.init_sentry()
+
+from . import (  # noqa: E402
     controllers,
     models,
 )
