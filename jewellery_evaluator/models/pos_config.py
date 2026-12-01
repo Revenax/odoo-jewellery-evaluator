@@ -167,7 +167,8 @@ class PosConfig(models.Model):
     @api.model
     def action_force_reload_all_open_pos(self, full=False):
         """Broadcast a limited or full reload to every open POS register."""
-        configs = self.search([("current_session_state", "=", "opened")])
+        configs = self.search([]).filtered(
+            lambda c: c.current_session_state == "opened")
         if not configs:
             configs = self.search([])
         count = configs.action_force_reload_pos(full=full)
