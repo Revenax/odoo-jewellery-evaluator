@@ -21,6 +21,9 @@
                 <field name="override_approver_names" readonly="1"
                        invisible="not has_min_price_override"/>
             </xpath>
+            <xpath expr="//field[@name='lines']/list/field[@name='qty']" position="before">
+                <field name="jewellery_serial_number" string="Serial No." optional="show"/>
+            </xpath>
         </field>
     </record>
 </odoo>

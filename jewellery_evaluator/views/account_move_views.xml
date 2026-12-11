@@ -42,6 +42,7 @@
         <field name="inherit_id" ref="account.view_move_form"/>
         <field name="arch" type="xml">
             <xpath expr="//field[@name='invoice_line_ids']/list/field[@name='quantity']" position="before">
+                <field name="jewellery_serial_number" string="Serial No." optional="show"/>
                 <field name="karat_display" string="Karat"/>
                 <field name="weight_display" string="Weight"/>
             </xpath>

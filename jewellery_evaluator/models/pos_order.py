@@ -9,7 +9,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
 from .. import pulse
-from ..utils import format_payment_summary
+from ..utils import format_payment_summary, format_serial_number
 
 _logger = logging.getLogger(__name__)
 
@@ -288,6 +288,10 @@ class PosOrder(models.Model):
         if not product.exists():
             return
 
+        if line_vals.get('jewellery_serial_number'):
+            line_vals['jewellery_serial_number'] = format_serial_number(
+                line_vals['jewellery_serial_number']
+            )
         line_vals['jewellery_type'] = getattr(product, 'jewellery_type', False)
         line_vals['jewellery_weight_g'] = getattr(product, 'jewellery_weight_g', 0.0) or 0.0
         line_vals['silver_purity'] = getattr(product, 'silver_purity', False)
@@ -666,6 +670,10 @@ class PosOrder(models.Model):
         for fname in jewellery_fields:
             if hasattr(pos_order_line, fname):
                 result[fname] = pos_order_line[fname]
+        if getattr(pos_order_line, 'jewellery_serial_number', False):
+            result['jewellery_serial_number'] = format_serial_number(
+                pos_order_line.jewellery_serial_number
+            )
 
         product = pos_order_line.product_id
         if not product or not getattr(product, 'is_gold_product', False):
@@ -694,6 +702,11 @@ class PosOrder(models.Model):
 class PosOrderLine(models.Model):
     _inherit = 'pos.order.line'
 
+    jewellery_serial_number = fields.Char(
+        string='Serial Number',
+        copy=False,
+        help='Optional serial number entered at the register (printed under the item on the invoice).',
+    )
     jewellery_type = fields.Selection(
         selection=JEWELLERY_TYPE_SELECTION,
         string='Jewellery Type',
@@ -783,6 +796,7 @@ class PosOrderLine(models.Model):
     def _load_pos_data_fields(self, config):
         fields_list = super()._load_pos_data_fields(config)
         extra = [
+            'jewellery_serial_number',
             'min_price_override',
             'override_approver_uid',
             'override_approver_name',

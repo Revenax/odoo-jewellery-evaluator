@@ -38,6 +38,11 @@ SILVER_PURITY_SELECTION = [
 class AccountMoveLine(models.Model):
     _inherit = 'account.move.line'
 
+    jewellery_serial_number = fields.Char(
+        string='Serial Number',
+        copy=False,
+        help='Serial number for this item (printed under the description on the invoice).',
+    )
     jewellery_type = fields.Selection(
         selection=JEWELLERY_TYPE_SELECTION,
         string='Jewellery Type',

@@ -122,6 +122,11 @@
                 <span t-if="line.product_id.jewellery_description"
                       t-esc="line.product_id.jewellery_description"/>
                 <span t-else="" t-field="line.name"/>
+                <div t-if="line.jewellery_serial_number"
+                     class="font-monospace"
+                     style="font-size: 7.5pt; color: #555; margin-top: 1px;">
+                    S/N: <span t-esc="line.jewellery_serial_number"/>
+                </div>
             </td>
         </xpath>
         <!-- Karat + Weight cells after the description cell -->

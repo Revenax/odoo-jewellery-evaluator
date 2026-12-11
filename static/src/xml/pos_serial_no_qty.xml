@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Copyright 2026 Revenax Digital Services
+    Author: Mohamed A. Abdallah
+    Website: https://www.revenax.com
+
+    POS per-line serial number (double-click to edit, displayed under item)
+    and hiding Qty on normal qty=1 cart lines (refunds with qty!=1 still show qty).
+-->
+<templates xml:space="preserve">
+
+    <t t-name="jewellery_evaluator.SerialNumberPopup">
+        <HelperDialog title.translate="Serial Number" titleAr="'الرقم التسلسلي'" icon="'fa-barcode'" size="'md'"
+                      status="'ready'" close="props.close">
+            <div class="mb-2 text-muted small" t-esc="itemTitle"/>
+            <div class="o_mjh_field">
+                <label>Serial number <span class="o_mjh_hint">type or scan barcode, printed on invoice</span></label>
+                <input t-ref="serialInput" type="text" class="font-monospace"
+                       placeholder="e.g. BTC-004921" autocomplete="off"
+                       t-model="state.value" t-on-keydown="onKeydown"/>
+            </div>
+            <t t-set-slot="footer">
+                <button t-if="props.line.jewellery_serial_number" type="button" class="o_mjh_btn text-danger"
+                        t-on-click="() => this.clear()">
+                    <i class="fa fa-trash me-1"/>Clear
+                </button>
+                <span class="o_mjh_spacer"/>
+                <button type="button" class="o_mjh_btn" t-on-click="() => this.props.close()">Cancel</button>
+                <button type="button" class="o_mjh_btn o_mjh_btn_primary" t-on-click="() => this.save()">
+                    <i class="fa fa-check me-1"/>Save
+                </button>
+            </t>
+        </HelperDialog>
+    </t>
+
+    <t t-name="jewellery_evaluator.OrderlineSerialNoQty" t-inherit="point_of_sale.Orderline" t-inherit-mode="extension">
+        <!-- Double-click any cart line on an open order to set its serial number -->
+        <xpath expr="//li[@t-ref='root']" position="attributes">
+            <attribute name="t-on-dblclick">openJewellerySerialPopup</attribute>
+        </xpath>
+
+        <!-- Hide Qty on normal qty=1 lines (still show qty on refunds, e.g. -1) -->
+        <xpath expr="//span[hasclass('qty')]" position="attributes">
+            <attribute name="t-if">line.qty !== 1</attribute>
+        </xpath>
+
+        <!-- Display serial number under the item (and subtle tap button on open cart lines) -->
+        <xpath expr="//ul[hasclass('info-list')]" position="inside">
+            <li t-if="line.jewellery_serial_number" class="o_mj_line_serial font-monospace text-primary">
+                <i class="fa fa-barcode me-1"/>S/N: <t t-esc="line.jewellery_serial_number"/>
+            </li>
+        </xpath>
+    </t>
+
+</templates>

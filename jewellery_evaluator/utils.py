@@ -1761,3 +1761,8 @@ def stock_count_recalibrate_plan(
         'add_by_prefix': add_by_prefix,
         'empty_count_ids': empty_count_ids,
     }
+
+
+def format_serial_number(raw: str | None) -> str:
+    """Normalise a POS/invoice item serial number (trim + collapse whitespace)."""
+    return ' '.join((raw or '').split())
