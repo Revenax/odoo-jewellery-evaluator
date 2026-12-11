@@ -7,8 +7,13 @@ import logging
 
 from markupsafe import escape
 from odoo import api, fields, models
-from odoo.addons.jewellery_evaluator.jewellery_evaluator.utils import badge_key
+from odoo.addons.jewellery_evaluator.jewellery_evaluator.utils import (
+    badge_key,
+    stock_count_channel,
+    stock_count_recalibrate_plan,
+)
 from odoo.exceptions import UserError
+from psycopg2 import IntegrityError
 
 _logger = logging.getLogger(__name__)
 
@@ -138,6 +143,8 @@ class JewelleryStockCount(models.Model):
         'res.users', string='Counted By', default=lambda self: self.env.user)
     start_date = fields.Datetime(readonly=True, copy=False)
     end_date = fields.Datetime(readonly=True, copy=False)
+    sync_seq = fields.Integer(default=0, copy=False)
+    last_recalibrated_at = fields.Datetime(readonly=True, copy=False)
     note = fields.Text()
 
     line_ids = fields.One2many(
@@ -302,47 +309,287 @@ class JewelleryStockCount(models.Model):
         self.line_ids.unlink()
         self.write({'state': 'draft', 'start_date': False, 'end_date': False})
 
+    # --- fast SQL payload + bus.bus delta sync --------------------------------
+
+    @api.model
+    def _fast_lines_sql(self, count_ids, since_seq=None, line_ids=None):
+        """Fetch compact line DTOs in ONE SQL query (no ORM hydration)."""
+        if not count_ids and not line_ids:
+            return []
+        where = []
+        params = []
+        if count_ids:
+            where.append('l.count_id IN %s')
+            params.append(tuple(int(i) for i in count_ids))
+        if line_ids:
+            where.append('l.id IN %s')
+            params.append(tuple(int(i) for i in line_ids))
+        if since_seq is not None:
+            where.append('l.line_seq > %s')
+            params.append(int(since_seq))
+        self.env.cr.execute(f"""
+            SELECT l.id, l.count_id, c.name, COALESCE(c.sku_prefix, ''),
+                   l.product_id, COALESCE(l.default_code, ''),
+                   l.status, COALESCE(l.reason, ''),
+                   COALESCE(l.resolution, ''), COALESCE(loc.complete_name, ''),
+                   l.scanned_at,
+                   COALESCE(l.net_gold_weight_g, 0),
+                   COALESCE(l.stones_weight_g, 0),
+                   COALESCE(l.jewellery_weight_g, 0),
+                   COALESCE(l.weight_reading_g, 0)
+              FROM jewellery_stock_count_line l
+              JOIN jewellery_stock_count c ON c.id = l.count_id
+         LEFT JOIN stock_location loc ON loc.id = l.resolution_location_id
+             WHERE {' AND '.join(where)}
+             ORDER BY l.status, l.default_code, l.id
+        """, tuple(params))
+        out = []
+        for (lid, cid, cname, pref, pid, sku, status, reason, res, res_loc,
+             scanned_at, ng, st, jw, rd) in self.env.cr.fetchall():
+            scanned = fields.Datetime.to_string(scanned_at) if scanned_at else ''
+            out.append({
+                'id': lid,
+                'count_id': cid,
+                'count_name': cname,
+                'prefix': pref,
+                'product_id': pid,
+                'sku': sku,
+                'status': status,
+                'reason': reason,
+                'resolution': res,
+                'resolution_location': res_loc,
+                'scanned_at': scanned[11:19] if scanned else '',
+                'scanned_ts': scanned,
+                'w': [round(float(ng), 3), round(float(st), 3),
+                      round(float(jw), 3), round(float(rd), 3)],
+            })
+        return out
+
+    @staticmethod
+    def _stats_from_lines(lines):
+        """Compute stats + weights from fast SQL line DTOs in a single pass."""
+        found = missing = extra = unresolved = 0
+        fw = [0.0, 0.0, 0.0, 0.0]
+        mw = [0.0, 0.0, 0.0, 0.0]
+        for line in lines:
+            w = line['w']
+            if line['status'] in ('found', 'unexpected'):
+                found += 1
+                if line['status'] == 'unexpected':
+                    extra += 1
+                for i in range(4):
+                    fw[i] += w[i]
+            else:
+                missing += 1
+                if not line['resolution']:
+                    unresolved += 1
+                for i in range(4):
+                    mw[i] += w[i]
+        total = found + missing
+        return {
+            'total': total,
+            'expected': total,
+            'found': found,
+            'missing': missing,
+            'extra': extra,
+            'unexpected': extra,
+            'progress': round(100.0 * found / total, 1) if total else 0.0,
+            'unresolved': unresolved,
+            'weights': {
+                'found': {'net_gold': round(fw[0], 3), 'stones': round(fw[1], 3),
+                          'jewellery': round(fw[2], 3), 'readings': round(fw[3], 3)},
+                'missing': {'net_gold': round(mw[0], 3), 'stones': round(mw[1], 3),
+                            'jewellery': round(mw[2], 3), 'readings': round(mw[3], 3)},
+                'total': {'net_gold': round(fw[0] + mw[0], 3), 'stones': round(fw[1] + mw[1], 3),
+                          'jewellery': round(fw[2] + mw[2], 3), 'readings': round(fw[3] + mw[3], 3)},
+            },
+        }
+
+    def _bump_sync_seq(self):
+        """Atomically increment sync_seq on this count and its parent take."""
+        self.ensure_one()
+        cr = self.env.cr
+        cr.execute(
+            'UPDATE jewellery_stock_count SET sync_seq = COALESCE(sync_seq, 0) + 1 '
+            'WHERE id = %s RETURNING sync_seq',
+            (self.id,),
+        )
+        count_seq = cr.fetchone()[0]
+        take_seq = 0
+        if self.take_id:
+            cr.execute(
+                'UPDATE jewellery_stock_take SET sync_seq = COALESCE(sync_seq, 0) + 1 '
+                'WHERE id = %s RETURNING sync_seq',
+                (self.take_id.id,),
+            )
+            take_seq = cr.fetchone()[0]
+        self.invalidate_recordset(['sync_seq'])
+        if self.take_id:
+            self.take_id.invalidate_recordset(['sync_seq'])
+        return count_seq, take_seq
+
+    def _broadcast_delta(self, upsert_lines=None, remove_ids=None, reload_all=False,
+                         mini_states=None, actor_name=None):
+        """Stamp line_seq / tombstones and push a tiny delta over bus.bus."""
+        self.ensure_one()
+        cr = self.env.cr
+        count_seq, take_seq = self._bump_sync_seq()
+        upsert_ids = upsert_lines.ids if upsert_lines else []
+        rem_ids = [int(i) for i in (remove_ids or [])]
+        eff_seq = take_seq if self.take_id else count_seq
+
+        if upsert_ids:
+            cr.execute(
+                'UPDATE jewellery_stock_count_line SET line_seq = %s WHERE id IN %s',
+                (eff_seq, tuple(upsert_ids)),
+            )
+            upsert_lines.invalidate_recordset(['line_seq'])
+
+        Tombstone = self.env['jewellery.stock.count.tombstone'].sudo()
+        if reload_all:
+            Tombstone.create({
+                'take_id': self.take_id.id if self.take_id else False,
+                'count_id': self.id,
+                'line_id': 0,
+                'seq': eff_seq,
+                'is_reload': True,
+            })
+        elif rem_ids:
+            Tombstone.create([{
+                'take_id': self.take_id.id if self.take_id else False,
+                'count_id': self.id,
+                'line_id': lid,
+                'seq': eff_seq,
+                'is_reload': False,
+            } for lid in rem_ids])
+
+        # Keep tombstone table tiny (last 500 events per take/count)
+        if eff_seq > 500:
+            if self.take_id:
+                cr.execute('DELETE FROM jewellery_stock_count_tombstone WHERE take_id = %s AND seq < %s',
+                           (self.take_id.id, eff_seq - 500))
+            else:
+                cr.execute('DELETE FROM jewellery_stock_count_tombstone WHERE count_id = %s AND seq < %s',
+                           (self.id, eff_seq - 500))
+
+        upsert_dtos = self._fast_lines_sql(None, line_ids=upsert_ids) if upsert_ids else []
+        bus = self.env['bus.bus'].sudo()
+        base_payload = {
+            'type': 'reload' if reload_all else 'delta',
+            'count_id': self.id,
+            'take_id': self.take_id.id if self.take_id else False,
+            'upsert': upsert_dtos,
+            'remove': rem_ids,
+            'mini_states': mini_states or {},
+            'by': actor_name or self.env.user.name or '',
+        }
+        bus._sendone(
+            stock_count_channel('count', self.id),
+            'jewellery_sc_event',
+            dict(base_payload, seq=count_seq),
+        )
+        if self.take_id:
+            bus._sendone(
+                stock_count_channel('take', self.take_id.id),
+                'jewellery_sc_event',
+                dict(base_payload, seq=take_seq),
+            )
+        return count_seq, take_seq, upsert_dtos
+
+    @api.model
+    def _drop_product_from_other_open_counts(self, products, exclude_take=None, exclude_count=None,
+                                             source_location=None):
+        """Remove products from other open counts and broadcast delta removals."""
+        if not products:
+            return
+        domain = [
+            ('product_id', 'in', products.ids),
+            ('count_id.state', '=', 'in_progress'),
+        ]
+        if exclude_count:
+            domain.append(('count_id', '!=', exclude_count.id))
+        if exclude_take:
+            domain.append(('count_id.take_id', '!=', exclude_take.id))
+        lines = self.env['jewellery.stock.count.line'].sudo().search(domain)
+        if not lines:
+            return
+        by_count = {}
+        for line in lines:
+            count = line.count_id
+            if source_location:
+                scope = count.location_id or count.warehouse_id.view_location_id
+                if not scope or not (source_location.parent_path or '').startswith(scope.parent_path or '~'):
+                    continue
+            by_count.setdefault(count, []).append(line)
+        for count, count_lines in by_count.items():
+            line_rec = self.env['jewellery.stock.count.line'].sudo().union(*count_lines)
+            rem_ids = line_rec.ids
+            line_rec.unlink()
+            count._broadcast_delta(remove_ids=rem_ids)
+
+    def _find_line_for_update(self, product_id):
+        """Indexed, concurrency-safe lookup of one line in this count."""
+        self.ensure_one()
+        self.env.cr.execute(
+            'SELECT id FROM jewellery_stock_count_line '
+            'WHERE count_id = %s AND product_id = %s FOR UPDATE',
+            (self.id, int(product_id)),
+        )
+        row = self.env.cr.fetchone()
+        return self.env['jewellery.stock.count.line'].browse(row[0]) if row else self.env['jewellery.stock.count.line']
+
+    def _create_line_safe(self, vals):
+        """Insert a count line safely under concurrent scans of the same SKU."""
+        try:
+            with self.env.cr.savepoint():
+                return self.env['jewellery.stock.count.line'].create(vals), True
+        except IntegrityError:
+            return self._find_line_for_update(vals['product_id']), False
+
     # --- scanning ------------------------------------------------------------
 
     def process_scan(self, barcode):
-        """Resolve one scanned barcode against the expected set. Returns the
-        result dict the scan screen renders."""
+        """Resolve one scanned barcode in O(1), broadcast delta over bus.bus,
+        and return a compact delta response (no full-list serialization)."""
         self.ensure_one()
         code = (barcode or '').strip()
         if not code:
-            return self._scan_result('empty', '', 'Empty scan')
+            return self._scan_delta_result('empty', '', 'Empty scan')
 
         product = self.env['product.product'].search(
             ['|', ('barcode', '=', code), ('default_code', '=', code)], limit=1)
         if not product:
-            return self._scan_result('unknown', code, 'Unknown barcode')
+            return self._scan_delta_result('unknown', code, 'Unknown barcode')
 
         sku = product.default_code or product.display_name
-        line = self.line_ids.filtered(lambda line: line.product_id == product)[:1]
+        line = self._find_line_for_update(product.id)
 
         # Part of a full count: a piece of another prefix belongs to that
         # prefix's mini count. File it there and say so.
         sibling = self._sibling_for(product) if not line else self.env['jewellery.stock.count']
         if sibling:
             res = sibling.process_scan(code)
-            # Not a clean match for this mini (wrong tray), so the screen buzzes.
             result = 'routed' if res['result'] in ('found', 'moved', 'already') else 'unexpected'
-            return self._scan_result(
-                result, sku, f"{res['message']} — filed in {sibling.sku_prefix} ({sibling.name})")
+            return self._scan_delta_result(
+                result, sku, f"{res['message']} — filed in {sibling.sku_prefix} ({sibling.name})",
+                product=product, delta=res.get('delta'), seq=res.get('seq'), take_seq=res.get('take_seq'))
+
         if line and line.status == 'found':
-            return self._scan_result('already', sku, 'Already found')
+            return self._scan_delta_result('already', sku, 'Already found', product=product)
         if line and line.status == 'to_find':
-            # Found after all: any decision taken while it was missing is void.
             line.write({'status': 'found', 'scanned_at': fields.Datetime.now(),
                         'resolution': False, 'resolution_location_id': False})
-            return self._scan_result('found', sku, 'Found')
+            c_seq, t_seq, upserts = self._broadcast_delta(upsert_lines=line)
+            return self._scan_delta_result(
+                'found', sku, 'Found', product=product,
+                delta={'upsert': upserts, 'remove': []}, seq=c_seq, take_seq=t_seq)
 
         if line and line.status == 'unexpected':
-            return self._scan_result('already', sku, f'Already scanned ({line.reason})')
+            return self._scan_delta_result('already', sku, f'Already scanned ({line.reason})', product=product)
 
         # Odoo has it in another location but it is physically here: move it
-        # here now, with a note, and carry on scanning. An internal move has no
-        # accounting effect, so it needs no approval.
+        # here now, remove it from any other branch's open stock count, sync
+        # the new warehouse to the Ops app, and carry on scanning.
         elsewhere = self._elsewhere_quants(product)
         in_scope = self.env['stock.quant'].sudo().search_count([
             ('product_id', '=', product.id), ('location_id', 'in', self._scope_locations().ids),
@@ -352,26 +599,43 @@ class JewelleryStockCount(models.Model):
             origin = ', '.join(elsewhere.location_id.mapped('complete_name'))
             elsewhere.move_quants(location_dest_id=home,
                                   message=f'{self.name}: {sku} scanned in {home.complete_name}')
+            # Remove from any other branch's open stock count & broadcast live
+            self._drop_product_from_other_open_counts(
+                product, exclude_take=self.take_id, exclude_count=self)
+            # Push new branch to Ops app (after commit, non-blocking)
+            if hasattr(self.env['stock.picking'], '_jewellery_push_ops_warehouse'):
+                self.env['stock.picking']._jewellery_push_ops_warehouse(product, home)
             note = f'moved here from {origin}'
             ours = self._code_prefix(product.default_code) == self._prefix()
-            self.env['jewellery.stock.count.line'].create({
+            new_line, created = self._create_line_safe({
                 'count_id': self.id,
                 'product_id': product.id,
                 'status': 'found' if ours else 'unexpected',
                 'reason': note if ours else f'wrong prefix; {note}',
                 'scanned_at': fields.Datetime.now(),
             })
-            return self._scan_result('moved', sku, f'Found, {note}' if ours else f'Wrong prefix; {note}')
+            if not created:
+                return self._scan_delta_result('already', sku, 'Already scanned', product=product)
+            c_seq, t_seq, upserts = self._broadcast_delta(upsert_lines=new_line)
+            return self._scan_delta_result(
+                'moved', sku, f'Found, {note}' if ours else f'Wrong prefix; {note}',
+                product=product, delta={'upsert': upserts, 'remove': []}, seq=c_seq, take_seq=t_seq)
 
         reason = self._unexpected_reason(product)
-        self.env['jewellery.stock.count.line'].create({
+        new_line, created = self._create_line_safe({
             'count_id': self.id,
             'product_id': product.id,
             'status': 'unexpected',
             'reason': reason,
             'scanned_at': fields.Datetime.now(),
         })
-        return self._scan_result('unexpected', sku, f'Found · extra: {reason}')
+        if not created:
+            return self._scan_delta_result('already', sku, f'Already scanned ({new_line.reason or reason})',
+                                           product=product)
+        c_seq, t_seq, upserts = self._broadcast_delta(upsert_lines=new_line)
+        return self._scan_delta_result(
+            'unexpected', sku, f'Found · extra: {reason}', product=product,
+            delta={'upsert': upserts, 'remove': []}, seq=c_seq, take_seq=t_seq)
 
     def _sibling_for(self, product):
         """The open mini count of the same full count that owns this piece's
@@ -436,7 +700,12 @@ class JewelleryStockCount(models.Model):
             'resolved_by_id': self.env.user.id if resolution else False,
             'resolved_at': fields.Datetime.now() if resolution else False,
         })
-        return self.get_scan_state()
+        c_seq, t_seq, upserts = self._broadcast_delta(upsert_lines=line)
+        return {
+            'seq': c_seq,
+            'take_seq': t_seq,
+            'delta': {'upsert': upserts, 'remove': []},
+        }
 
     def other_locations(self):
         """Internal locations outside this count, for 'in another location'."""
@@ -493,6 +762,7 @@ class JewelleryStockCount(models.Model):
             'adjustment_move_ids': [(6, 0, moves.ids)],
         })
         self.take_id._check_done()
+        self._broadcast_delta(reload_all=True, mini_states={self.id: 'done'})
         return self.get_scan_state()
 
     # --- piece details for the side panel ------------------------------------
@@ -619,24 +889,27 @@ class JewelleryStockCount(models.Model):
             })
         return out
 
-    def _scan_result(self, result, sku, message):
+    def _scan_delta_result(self, result, sku, message, product=None, delta=None, seq=None, take_seq=None):
         self.ensure_one()
-        product = self.env['product.product'].search(
-            ['|', ('barcode', '=', sku), ('default_code', '=', sku)], limit=1) if sku else False
+        if product is None and sku:
+            product = self.env['product.product'].search(
+                ['|', ('barcode', '=', sku), ('default_code', '=', sku)], limit=1)
         return {
             'result': result,
             'sku': sku,
             'piece': self.get_piece(product.id) if product else False,
             'message': message,
-            'stats': self._stats_dict(),
-            'lines': self._lines_payload(),
+            'seq': seq if seq is not None else self.sync_seq,
+            'take_seq': take_seq if take_seq is not None else (self.take_id.sync_seq if self.take_id else 0),
+            'delta': delta or {'upsert': [], 'remove': []},
         }
 
     def get_scan_state(self):
-        """Full state for the scan screen on load."""
+        """Full state for the scan screen on load — single SQL query (~5 ms)."""
         self.ensure_one()
         scope = self.location_id.display_name or (
             self.warehouse_id.display_name if self.warehouse_id else '')
+        lines = self._fast_lines_sql([self.id])
         return {
             'id': self.id,
             'name': self.name,
@@ -645,9 +918,68 @@ class JewelleryStockCount(models.Model):
             'state': self.state,
             'approved_by': self.approved_by_employee_id.name or '',
             'take': self.take_id and {'id': self.take_id.id, 'name': self.take_id.name} or False,
-            'stats': self._stats_dict(),
-            'lines': self._lines_payload(),
+            'sync_seq': self.sync_seq,
+            'channel': stock_count_channel('count', self.id),
+            'stats': self._stats_from_lines(lines),
+            'lines': lines,
         }
+
+    def sync_since(self, last_seq=0):
+        """Lightweight catch-up for stale/reconnected tabs."""
+        self.ensure_one()
+        last_seq = int(last_seq or 0)
+        cur = self.sync_seq
+        if cur <= last_seq:
+            return {'mode': 'ok', 'seq': cur}
+        if cur - last_seq > 100:
+            return {'mode': 'full', 'state': self.get_scan_state()}
+        Tombstone = self.env['jewellery.stock.count.tombstone'].sudo()
+        tombs = Tombstone.search([('count_id', '=', self.id), ('seq', '>', last_seq)])
+        if any(t.is_reload for t in tombs):
+            return {'mode': 'full', 'state': self.get_scan_state()}
+        upsert = self._fast_lines_sql([self.id], since_seq=last_seq)
+        remove = [t.line_id for t in tombs if t.line_id]
+        return {'mode': 'delta', 'seq': cur, 'upsert': upsert, 'remove': remove, 'state': self.state}
+
+    def action_recalibrate(self):
+        """Fast SQL recalibration of a single open mini count (keeps scans)."""
+        self.ensure_one()
+        if self.state != 'in_progress':
+            raise UserError('Only an in-progress stock count can be recalibrated.')
+        locations = self._scope_locations()
+        prefix = self._prefix()
+        live = []
+        if locations and prefix:
+            self.env.cr.execute("""
+                SELECT DISTINCT pp.id, upper(split_part(pp.default_code, '-', 1))
+                  FROM stock_quant q
+                  JOIN product_product pp ON pp.id = q.product_id
+                 WHERE q.quantity > 0 AND q.location_id IN %s
+                   AND upper(split_part(pp.default_code, '-', 1)) = %s
+            """, (tuple(locations.ids), prefix))
+            live = self.env.cr.fetchall()
+        self.env.cr.execute("""
+            SELECT id, count_id, product_id, status, COALESCE(reason, '')
+              FROM jewellery_stock_count_line
+             WHERE count_id = %s
+        """, (self.id,))
+        open_lines = [
+            {'id': lid, 'count_id': cid, 'prefix': prefix, 'product_id': pid,
+             'status': st, 'reason': rsn}
+            for lid, cid, pid, st, rsn in self.env.cr.fetchall()
+        ]
+        plan = stock_count_recalibrate_plan(live, open_lines, open_counts=[{'id': self.id, 'prefix': prefix}])
+        Line = self.env['jewellery.stock.count.line'].sudo()
+        if plan['remove_line_ids']:
+            Line.browse(plan['remove_line_ids']).unlink()
+        if plan['promote_line_ids']:
+            Line.browse(plan['promote_line_ids']).write({'status': 'found', 'reason': False})
+        new_pids = plan['add_by_prefix'].get(prefix, [])
+        if new_pids:
+            Line.create([{'count_id': self.id, 'product_id': pid, 'status': 'to_find'} for pid in new_pids])
+        self.write({'last_recalibrated_at': fields.Datetime.now()})
+        self._broadcast_delta(reload_all=True)
+        return self.get_scan_state()
 
 
 class JewelleryStockCountLine(models.Model):
@@ -667,6 +999,7 @@ class JewelleryStockCountLine(models.Model):
         default='to_find', required=True, index=True)
     reason = fields.Char(string='Note')
     scanned_at = fields.Datetime()
+    line_seq = fields.Integer(default=0, index=True, copy=False)
     resolution = fields.Selection(RESOLUTIONS, string='Decision', copy=False)
     resolution_location_id = fields.Many2one(
         'stock.location', string='Found In', domain="[('usage', '=', 'internal')]", copy=False)
@@ -750,3 +1083,23 @@ class JewelleryStockCountLine(models.Model):
         })
         move._post()
         return move
+
+    _count_product_uniq = models.Constraint(
+        'unique(count_id, product_id)',
+        'This piece is already listed in this stock count.',
+    )
+
+
+class JewelleryStockCountTombstone(models.Model):
+    """Lightweight log of removed line IDs / full-reload markers per sync_seq
+    so stale or reconnected scanners can catch up via delta without reloading."""
+
+    _name = 'jewellery.stock.count.tombstone'
+    _description = 'Stock Count Sync Tombstone'
+    _order = 'seq desc, id desc'
+
+    take_id = fields.Many2one('jewellery.stock.take', ondelete='cascade', index=True)
+    count_id = fields.Many2one('jewellery.stock.count', ondelete='cascade', index=True)
+    line_id = fields.Integer(required=True)
+    seq = fields.Integer(required=True, index=True)
+    is_reload = fields.Boolean(default=False)

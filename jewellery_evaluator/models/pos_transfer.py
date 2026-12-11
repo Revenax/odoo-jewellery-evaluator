@@ -67,6 +67,56 @@ class StockPicking(models.Model):
         'This register transfer was already recorded.',
     )
 
+    @api.model
+    def _jewellery_push_ops_warehouse(self, products, dest):
+        """Tell the ops app each piece's new branch (after commit, never blocks)."""
+        try:
+            if not products or not dest:
+                return
+            params = self.env['ir.config_parameter'].sudo()
+            url = (params.get_param('jewellery_evaluator.ops_sold_sync_url') or '').strip()
+            token = (params.get_param('jewellery_evaluator.ops_sold_sync_token') or '').strip()
+            code = dest.warehouse_id.code
+            if not url or not token or not code or not url.endswith('/sold'):
+                return
+            url = url[:-len('/sold')] + '/warehouse'
+            events = [{'sku': p.default_code, 'warehouse': code} for p in products if p.default_code]
+            if not events:
+                return
+
+            def send():
+                def run():
+                    try:
+                        requests.post(url, json={'events': events}, timeout=15,
+                                      headers={'Authorization': f'Bearer {token}'}).raise_for_status()
+                    except Exception as exc:
+                        _logger.warning('[ops-warehouse] push failed: %s', exc)
+                threading.Thread(target=run, daemon=True, name='ops-warehouse-sync').start()
+
+            self.env.cr.postcommit.add(send)
+        except Exception:
+            _logger.warning('[ops-warehouse] could not queue push', exc_info=True)
+
+    def _action_done(self):
+        res = super()._action_done()
+        has_sc = 'jewellery.stock.count' in self.env
+        for picking in self.filtered(lambda p: p.state == 'done'):
+            products = picking.move_ids.filtered(lambda m: m.state == 'done').mapped('product_id')
+            if not products:
+                continue
+            # Any validated internal transfer syncs the new branch to the Ops app
+            if picking.picking_type_code == 'internal' and picking.location_dest_id.usage == 'internal':
+                self._jewellery_push_ops_warehouse(products, picking.location_dest_id)
+            # Any piece leaving an internal location (transfer or sale) updates open stock counts live
+            if has_sc and picking.location_id.usage == 'internal':
+                try:
+                    with self.env.cr.savepoint():
+                        self.env['jewellery.stock.count'].sudo()._drop_product_from_other_open_counts(
+                            products, source_location=picking.location_id)
+                except Exception:
+                    _logger.warning('[stock-count] could not sync picking %s', picking.name, exc_info=True)
+        return res
+
 
 class JewelleryTransferLine(models.Model):
     _name = 'jewellery.transfer.line'
@@ -332,8 +382,8 @@ class PosSession(models.Model):
         })
         picking.message_post(body=self._jewellery_transfer_note(picking, snap, totals, who, cashier))
 
-        self._jewellery_transfer_drop_count_lines(products, source)
-        self._jewellery_transfer_push_ops(products, dest)
+        # Stock-count live delta removal & Ops app warehouse push both run in
+        # StockPicking._action_done() when button_validate() completes above.
         return {'id': picking.id, 'name': picking.name, 'duplicate': False, 'totals': totals}
 
     @api.model
@@ -356,45 +406,12 @@ class PosSession(models.Model):
 
     @api.model
     def _jewellery_transfer_drop_count_lines(self, products, source):
-        """A piece that left an open count's place is accounted for: drop its
-        "missing" line so nobody marks it Lost."""
-        if 'jewellery.stock.count.line' not in self.env:
-            return
-        try:
-            with self.env.cr.savepoint():
-                lines = self.env['jewellery.stock.count.line'].sudo().search([
-                    ('product_id', 'in', products.ids), ('status', '=', 'to_find'),
-                    ('count_id.state', '!=', 'done')])
-                for line in lines:
-                    count = line.count_id
-                    scope = count.location_id or count.warehouse_id.view_location_id
-                    if scope and (source.parent_path or '').startswith(scope.parent_path or '~'):
-                        line.unlink()
-        except Exception:
-            _logger.warning('register transfer: could not tidy open counts', exc_info=True)
+        """Legacy wrapper kept for callers; live sync runs in StockPicking._action_done."""
+        if 'jewellery.stock.count' in self.env:
+            self.env['jewellery.stock.count'].sudo()._drop_product_from_other_open_counts(
+                products, source_location=source)
 
     @api.model
     def _jewellery_transfer_push_ops(self, products, dest):
-        """Tell the ops app each piece's new branch (after commit, never blocks)."""
-        try:
-            params = self.env['ir.config_parameter'].sudo()
-            url = (params.get_param('jewellery_evaluator.ops_sold_sync_url') or '').strip()
-            token = (params.get_param('jewellery_evaluator.ops_sold_sync_token') or '').strip()
-            code = dest.warehouse_id.code
-            if not url or not token or not code or not url.endswith('/sold'):
-                return
-            url = url[:-len('/sold')] + '/warehouse'
-            events = [{'sku': p.default_code, 'warehouse': code} for p in products if p.default_code]
-
-            def send():
-                def run():
-                    try:
-                        requests.post(url, json={'events': events}, timeout=15,
-                                      headers={'Authorization': f'Bearer {token}'}).raise_for_status()
-                    except Exception as exc:
-                        _logger.warning('[ops-warehouse] push failed: %s', exc)
-                threading.Thread(target=run, daemon=True, name='ops-warehouse-sync').start()
-
-            self.env.cr.postcommit.add(send)
-        except Exception:
-            _logger.warning('[ops-warehouse] could not queue push', exc_info=True)
+        """Delegate to StockPicking._jewellery_push_ops_warehouse."""
+        self.env['stock.picking']._jewellery_push_ops_warehouse(products, dest)

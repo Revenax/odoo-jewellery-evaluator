@@ -36,6 +36,9 @@
                     <button name="action_open_group_scanner" type="object" string="Scan together"
                             icon="fa-th-large" class="btn-primary" invisible="state != 'in_progress'"
                             help="Optional: one scan screen over several mini counts at once. Each scan is filed into its own prefix."/>
+                    <button name="action_recalibrate" type="object" string="Recalibrate"
+                            icon="fa-refresh" class="btn-secondary" invisible="state != 'in_progress'"
+                            help="Sync this count with live stock (adds new pieces, removes sold/moved pieces, keeps all scans)."/>
                     <button name="action_reset_to_draft" type="object" string="Reset to draft"
                             invisible="state != 'in_progress'"
                             confirm="This deletes every mini count of this full count and their scans. Continue?"/>

@@ -1664,3 +1664,100 @@ def badge_key(raw: str | None) -> str:
     if not norm:
         return ''
     return 'U' + hashlib.sha1(norm.encode('utf-8')).hexdigest()[:17].upper()
+
+
+def stock_count_channel(kind: str, record_id: int) -> str:
+    """Bus channel name for live stock-count updates ('take' or 'count')."""
+    if kind not in ('take', 'count'):
+        raise ValueError(f'Unknown stock count channel kind: {kind!r}')
+    return f'jewellery_sc_{kind}_{int(record_id)}'
+
+
+def stock_count_recalibrate_plan(
+    live_stock: list[tuple[int, str]],
+    open_lines: list[dict],
+    open_counts: list[dict] | None = None,
+    done_product_ids: set[int] | None = None,
+) -> dict:
+    """Compute the exact set-based diff to recalibrate an open stock take/count.
+
+    ``live_stock``: ``[(product_id, PREFIX), ...]`` currently on hand in scope.
+    ``open_lines``: ``[{id, count_id, prefix, product_id, status, reason}, ...]``
+    in open (``in_progress``) mini counts.
+    ``open_counts``: ``[{id, prefix}, ...]`` of all open mini counts (used to
+    detect minis left completely empty after removals).
+    ``done_product_ids``: product IDs already covered by approved (``done``) minis.
+
+    Rules:
+      - Lines whose product is no longer in ``live_stock`` are removed (whether
+        scanned or unscanned), UNLESS status == 'unexpected' and reason !=
+        'not in this count' (e.g. a sold/wrong-prefix piece kept for review).
+      - ``unexpected`` lines with reason ``'not in this count'`` whose product IS
+        now in ``live_stock`` with matching prefix are promoted to ``found``.
+      - Products in ``live_stock`` not present in surviving open lines and not in
+        ``done_product_ids`` are added as ``to_find`` under their prefix.
+      - Open counts left with 0 lines are returned in ``empty_count_ids``.
+    """
+    live_map: dict[int, str] = {}
+    for pid, pref in live_stock:
+        if pid and pref:
+            live_map[int(pid)] = pref.strip().upper()
+    done_pids = set(done_product_ids or ())
+
+    remove_line_ids: list[int] = []
+    promote_line_ids: list[int] = []
+    surviving_pids: set[int] = set()
+    surviving_per_count: dict[int, int] = {
+        int(c['id']): 0 for c in (open_counts or [])
+    }
+    prefix_to_count: dict[str, int] = {
+        (c.get('prefix') or '').strip().upper(): int(c['id'])
+        for c in (open_counts or [])
+        if c.get('prefix')
+    }
+
+    for line in open_lines:
+        lid = int(line['id'])
+        cid = int(line['count_id'])
+        pid = int(line['product_id'])
+        status = line.get('status') or ''
+        reason = (line.get('reason') or '').strip()
+        line_prefix = (line.get('prefix') or '').strip().upper()
+        live_prefix = live_map.get(pid)
+
+        if live_prefix is None:
+            # No longer on hand in scope: remove (except deliberate extra notes like sold/wrong prefix)
+            if status == 'unexpected' and reason and reason != 'not in this count':
+                surviving_pids.add(pid)
+                surviving_per_count[cid] = surviving_per_count.get(cid, 0) + 1
+            else:
+                remove_line_ids.append(lid)
+            continue
+
+        surviving_pids.add(pid)
+        surviving_per_count[cid] = surviving_per_count.get(cid, 0) + 1
+        if (
+            status == 'unexpected'
+            and reason == 'not in this count'
+            and live_prefix == line_prefix
+        ):
+            promote_line_ids.append(lid)
+
+    add_by_prefix: dict[str, list[int]] = {}
+    for pid, pref in sorted(live_map.items()):
+        if pid in surviving_pids or pid in done_pids:
+            continue
+        add_by_prefix.setdefault(pref, []).append(pid)
+        if pref in prefix_to_count:
+            cid = prefix_to_count[pref]
+            surviving_per_count[cid] = surviving_per_count.get(cid, 0) + 1
+
+    empty_count_ids = sorted(
+        cid for cid, cnt in surviving_per_count.items() if cnt == 0
+    )
+    return {
+        'remove_line_ids': remove_line_ids,
+        'promote_line_ids': promote_line_ids,
+        'add_by_prefix': add_by_prefix,
+        'empty_count_ids': empty_count_ids,
+    }

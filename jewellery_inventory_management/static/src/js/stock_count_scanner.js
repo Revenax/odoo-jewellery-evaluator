@@ -1,22 +1,31 @@
 /** @odoo-module **/
+/**
+ * Copyright 2026 Revenax Digital Services
+ * Author: Mohamed A. Abdallah
+ * Website: https://www.revenax.com
+ */
 
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
-import { Component, useState, useRef, onMounted } from "@odoo/owl";
+import { Component, useState, useRef, onMounted, onWillUnmount } from "@odoo/owl";
 import { scanBarcode } from "@web/core/barcode/barcode_dialog";
 import { isBarcodeScannerSupported } from "@web/core/barcode/barcode_video_scanner";
 
 const MODEL = "jewellery.stock.count";
 const TAKE = "jewellery.stock.take";
+const FOUND_PAGE_SIZE = 50;
+const STALE_BG_MS = 30 * 1000;
 
 /** Mini-count method -> its "scan together" twin on the full count. */
 const GROUP_METHOD = {
     get_scan_state: "get_group_scan_state",
+    sync_since: "group_sync_since",
     process_scan: "group_process_scan",
     get_piece: "group_get_piece",
     set_resolution: "group_set_resolution",
     other_locations: "group_other_locations",
     action_approve: "group_approve",
+    action_recalibrate: "group_recalibrate",
 };
 
 const BANNER = {
@@ -37,12 +46,6 @@ export const RESOLUTIONS = {
     transfer_here: { label: "Transfer to this location", cls: "text-bg-primary", icon: "fa-exchange" },
 };
 
-/**
- * A buzzer for every scan that is not a clean match (already counted, moved
- * here from elsewhere, unexpected, unknown), so the person scanning looks up
- * at the screen. Web Audio, no sound file; the context is created on the
- * first scan, which follows a key press, so browsers allow it.
- */
 let audio = null;
 export function buzz() {
     try {
@@ -69,21 +72,62 @@ export function buzz() {
     }
 }
 
-/** What can be decided for a piece that was not found. */
 export const MISSING_DECISIONS = ["lost", "sold_no_invoice", "other_location", "keep"];
 
-/**
- * The stock-count scan screen. Full width: the count on the left, a side
- * panel on the right showing the last scanned piece, or any SKU clicked in
- * the lists. A missing piece is decided from the panel (lost, sold without
- * invoice, in another location, leave in stock); the count closes only
- * with an admin badge, which applies those decisions to stock.
- *
- * Opened with a ``take_id`` instead of a ``count_id`` it is the full count's
- * optional "scan together" screen: several mini counts at once (chips at the
- * top pick which), every scan filed into its own prefix's mini, combined
- * lists, and one badge approving all the selected minis.
- */
+/** Compute stats + weight sums from a Map<lineId, line> in one O(N) pass (< 1 ms). */
+function computeStatsFromMap(lineMap) {
+    let found = 0;
+    let missing = 0;
+    let extra = 0;
+    let unresolved = 0;
+    const fw = [0, 0, 0, 0];
+    const mw = [0, 0, 0, 0];
+    for (const l of lineMap.values()) {
+        const w = l.w || [0, 0, 0, 0];
+        if (l.status === "found" || l.status === "unexpected") {
+            found++;
+            if (l.status === "unexpected") {
+                extra++;
+            }
+            fw[0] += w[0];
+            fw[1] += w[1];
+            fw[2] += w[2];
+            fw[3] += w[3];
+        } else {
+            missing++;
+            if (!l.resolution) {
+                unresolved++;
+            }
+            mw[0] += w[0];
+            mw[1] += w[1];
+            mw[2] += w[2];
+            mw[3] += w[3];
+        }
+    }
+    const total = found + missing;
+    const r3 = (x) => Math.round(x * 1000) / 1000;
+    return {
+        total,
+        expected: total,
+        found,
+        missing,
+        extra,
+        unexpected: extra,
+        progress: total ? Math.round((1000 * found) / total) / 10 : 0,
+        unresolved,
+        weights: {
+            found: { net_gold: r3(fw[0]), stones: r3(fw[1]), jewellery: r3(fw[2]), readings: r3(fw[3]) },
+            missing: { net_gold: r3(mw[0]), stones: r3(mw[1]), jewellery: r3(mw[2]), readings: r3(mw[3]) },
+            total: {
+                net_gold: r3(fw[0] + mw[0]),
+                stones: r3(fw[1] + mw[1]),
+                jewellery: r3(fw[2] + mw[2]),
+                readings: r3(fw[3] + mw[3]),
+            },
+        },
+    };
+}
+
 export class StockCountScanner extends Component {
     static template = "jewellery_inventory_management.StockCountScanner";
     static props = ["*"];
@@ -92,16 +136,40 @@ export class StockCountScanner extends Component {
         this.orm = useService("orm");
         this.action = useService("action");
         this.notification = useService("notification");
+        this.busService = useService("bus_service");
         this.scanRef = useRef("scan");
         this.badgeRef = useRef("badge");
-        const p = (this.props.action && (this.props.action.params || this.props.action.context)) || {};
-        this.takeId = p.take_id || false;
-        this.countId = this.takeId ? false : p.count_id || p.active_id;
+
+        // Reload-safe target resolution: dedicated tag for full takes, plus active_id/res_id fallback.
+        const act = this.props.action || {};
+        const params = act.params || {};
+        const ctx = act.context || {};
+        const isTake =
+            act.tag === "jewellery_stock_take_scanner" ||
+            ctx.active_model === TAKE ||
+            Boolean(params.take_id || ctx.take_id);
+        this.takeId = isTake
+            ? params.take_id || ctx.take_id || params.active_id || ctx.active_id || act.res_id || false
+            : false;
+        this.countId = this.takeId
+            ? false
+            : params.count_id || ctx.count_id || params.active_id || ctx.active_id || act.res_id || false;
+
         this.resolutions = RESOLUTIONS;
         this.missingDecisions = MISSING_DECISIONS;
         this.cameraSupported = isBarcodeScannerSupported();
+
+        // Non-reactive fast index of lines (rebuilt into reactive buckets on change)
+        this.lineMap = new Map();
+        this.lastSeq = 0;
+        this.channel = null;
+        this.hiddenAt = null;
+        this._syncing = false;
+        this._unmounted = false;
+
         this.state = useState({
             loaded: false,
+            loadError: "",
             name: "",
             prefix: "",
             scope: "",
@@ -109,7 +177,10 @@ export class StockCountScanner extends Component {
             approvedBy: "",
             take: false,
             stats: { total: 0, expected: 0, found: 0, missing: 0, extra: 0, unexpected: 0, progress: 0, unresolved: 0 },
-            lines: [],
+            toFind: [],
+            found: [],
+            foundLimit: FOUND_PAGE_SIZE,
+            search: "",
             last: null,
             piece: null,
             pieceLoading: false,
@@ -119,14 +190,74 @@ export class StockCountScanner extends Component {
             approving: false,
             approveError: "",
             busy: false,
+            recalibrating: false,
+            syncStatus: "live", // live | syncing | offline
             minis: [],
-            selectedIds: [],
+            selectedIds: this._loadSavedSelection(),
         });
-        onMounted(() => this.load());
+
+        this._onBusEvent = this._handleBusEvent.bind(this);
+        this._onVisibility = this._handleVisibility.bind(this);
+        this._onOnline = () => this._catchUp();
+        this._onOffline = () => {
+            this.state.syncStatus = "offline";
+        };
+
+        onMounted(() => {
+            document.addEventListener("visibilitychange", this._onVisibility);
+            window.addEventListener("online", this._onOnline);
+            window.addEventListener("offline", this._onOffline);
+            this.load();
+        });
+
+        onWillUnmount(() => {
+            this._unmounted = true;
+            document.removeEventListener("visibilitychange", this._onVisibility);
+            window.removeEventListener("online", this._onOnline);
+            window.removeEventListener("offline", this._onOffline);
+            if (this.channel) {
+                try {
+                    this.busService.unsubscribe("jewellery_sc_event", this._onBusEvent);
+                    this.busService.deleteChannel(this.channel);
+                } catch {
+                    // ignore cleanup errors on teardown
+                }
+            }
+        });
     }
 
     get together() {
         return Boolean(this.takeId);
+    }
+
+    _selStorageKey() {
+        return this.takeId ? `jsc_selected_minis_${this.takeId}` : "";
+    }
+
+    _loadSavedSelection() {
+        const key = this._selStorageKey();
+        if (!key) {
+            return [];
+        }
+        try {
+            const raw = sessionStorage.getItem(key);
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed) ? parsed.filter((x) => Number.isInteger(x)) : [];
+        } catch {
+            return [];
+        }
+    }
+
+    _saveSelection(ids) {
+        const key = this._selStorageKey();
+        if (!key) {
+            return;
+        }
+        try {
+            sessionStorage.setItem(key, JSON.stringify(ids || []));
+        } catch {
+            // storage blocked
+        }
     }
 
     /** Call a mini-count method, or its full-count twin on the together screen. */
@@ -153,13 +284,18 @@ export class StockCountScanner extends Component {
             return;
         }
         this.state.selectedIds = ids;
-        this._apply(await this.call("get_scan_state"));
+        this._saveSelection(ids);
+        this.state.foundLimit = FOUND_PAGE_SIZE;
+        this._applyFull(await this.call("get_scan_state"));
         this.focus();
     }
 
     async selectAllMinis() {
-        this.state.selectedIds = this.openMinis.map((m) => m.id);
-        this._apply(await this.call("get_scan_state"));
+        const ids = this.openMinis.map((m) => m.id);
+        this.state.selectedIds = ids;
+        this._saveSelection(ids);
+        this.state.foundLimit = FOUND_PAGE_SIZE;
+        this._applyFull(await this.call("get_scan_state"));
         this.focus();
     }
 
@@ -168,26 +304,245 @@ export class StockCountScanner extends Component {
     }
 
     async load() {
-        const data = await this.call("get_scan_state");
-        this._apply(data);
-        this.state.name = data.name;
-        this.state.prefix = data.sku_prefix || "";
-        this.state.scope = data.scope;
-        this.state.loaded = true;
-        this.focus();
+        if (!this.takeId && !this.countId) {
+            this.state.loadError = "Stock count ID missing. Open it from Full Stock Counts or Mini Counts.";
+            this.state.loaded = true;
+            return;
+        }
+        try {
+            const data = await this.call("get_scan_state");
+            this._applyFull(data);
+            this.state.name = data.name;
+            this.state.prefix = data.sku_prefix || "";
+            this.state.scope = data.scope;
+            this.state.loadError = "";
+            this.state.loaded = true;
+            if (data.channel && data.channel !== this.channel) {
+                this.channel = data.channel;
+                this.busService.addChannel(this.channel);
+                this.busService.subscribe("jewellery_sc_event", this._onBusEvent);
+            }
+            this.focus();
+        } catch (err) {
+            this.state.loadError =
+                (err && err.data && err.data.message) || "Could not load this stock count.";
+            this.state.loaded = true;
+        }
     }
 
-    _apply(data) {
-        this.state.stats = data.stats;
-        this.state.lines = data.lines;
+    /** Rebuild lineMap + reactive buckets from a full fast-SQL snapshot. */
+    _applyFull(data) {
+        this.lineMap.clear();
+        for (const line of data.lines || []) {
+            this.lineMap.set(line.id, line);
+        }
+        if (typeof data.sync_seq === "number") {
+            this.lastSeq = data.sync_seq;
+        }
         if (data.minis) {
             this.state.minis = data.minis;
-            this.state.selectedIds = data.selected_ids;
+            this.state.selectedIds = data.selected_ids || [];
+            this._saveSelection(this.state.selectedIds);
         }
         if (data.state) {
             this.state.countState = data.state;
             this.state.approvedBy = data.approved_by || "";
             this.state.take = data.take || false;
+        }
+        this._rebuildViewFromMap(data.stats);
+        this.state.syncStatus = navigator.onLine ? "live" : "offline";
+    }
+
+    /** Apply an O(1) delta (from own scan RPC or peer WebSocket broadcast). */
+    _applyDelta(delta, seq, minisSummary = null) {
+        if (!delta) {
+            return;
+        }
+        const selectedSet = this.together ? new Set(this.state.selectedIds) : null;
+        let touched = false;
+
+        // Track mini count counter adjustments when server didn't send full minis summary
+        const miniAdjust = new Map();
+        const adj = (cid, dFound, dTotal) => {
+            if (!cid) return;
+            const cur = miniAdjust.get(cid) || { f: 0, t: 0 };
+            cur.f += dFound;
+            cur.t += dTotal;
+            miniAdjust.set(cid, cur);
+        };
+
+        for (const lid of delta.remove || []) {
+            const old = this.lineMap.get(lid);
+            if (old) {
+                this.lineMap.delete(lid);
+                const wasFound = old.status === "found" || old.status === "unexpected" ? 1 : 0;
+                adj(old.count_id, -wasFound, -1);
+                touched = true;
+                if (this.state.piece && this.state.piece.line && this.state.piece.line.id === lid) {
+                    this.state.piece = { ...this.state.piece, line: false };
+                }
+            }
+        }
+
+        for (const line of delta.upsert || []) {
+            const old = this.lineMap.get(line.id);
+            const wasFound = old ? (old.status === "found" || old.status === "unexpected" ? 1 : 0) : 0;
+            const nowFound = line.status === "found" || line.status === "unexpected" ? 1 : 0;
+            const inView = !selectedSet || selectedSet.has(line.count_id);
+            if (inView) {
+                this.lineMap.set(line.id, line);
+                touched = true;
+            }
+            if (old) {
+                adj(line.count_id, nowFound - wasFound, 0);
+            } else {
+                adj(line.count_id, nowFound, 1);
+            }
+            if (this.state.piece && this.state.piece.product_id === line.product_id) {
+                this.state.piece = {
+                    ...this.state.piece,
+                    line: {
+                        id: line.id,
+                        status: line.status,
+                        reason: line.reason || "",
+                        resolution: line.resolution || "",
+                        resolution_location: line.resolution_location || "",
+                        scanned_at: line.scanned_at || "",
+                    },
+                };
+            }
+        }
+
+        if (minisSummary) {
+            this.state.minis = minisSummary;
+        } else if (miniAdjust.size && this.state.minis.length) {
+            this.state.minis = this.state.minis.map((m) => {
+                const d = miniAdjust.get(m.id);
+                if (!d) return m;
+                return {
+                    ...m,
+                    found: Math.max(0, (m.found || 0) + d.f),
+                    expected: Math.max(0, (m.expected || 0) + d.t),
+                };
+            });
+        }
+
+        if (typeof seq === "number" && seq > this.lastSeq) {
+            this.lastSeq = seq;
+        }
+        if (touched) {
+            this._rebuildViewFromMap();
+        }
+    }
+
+    _rebuildViewFromMap(serverStats = null) {
+        const toFind = [];
+        const found = [];
+        for (const l of this.lineMap.values()) {
+            if (l.status === "to_find") {
+                toFind.push(l);
+            } else {
+                found.push(l);
+            }
+        }
+        toFind.sort((a, b) => (a.sku < b.sku ? -1 : a.sku > b.sku ? 1 : 0));
+        found.sort((a, b) => {
+            const ta = a.scanned_ts || a.scanned_at || "";
+            const tb = b.scanned_ts || b.scanned_at || "";
+            return ta < tb ? 1 : ta > tb ? -1 : b.id - a.id;
+        });
+        this.state.toFind = toFind;
+        this.state.found = found;
+        this.state.stats = serverStats || computeStatsFromMap(this.lineMap);
+    }
+
+    // --- WebSocket & stale-page recovery -------------------------------------
+
+    _handleBusEvent(payload) {
+        if (this._unmounted || !payload) {
+            return;
+        }
+        if (this.together && payload.take_id !== this.takeId) {
+            return;
+        }
+        if (!this.together && payload.count_id !== this.countId) {
+            return;
+        }
+        const seq = payload.seq || 0;
+        if (seq && seq <= this.lastSeq) {
+            return; // own scan or already applied
+        }
+        if (payload.type === "reload" || (seq && this.lastSeq && seq > this.lastSeq + 1)) {
+            this._catchUp();
+            return;
+        }
+        this._applyDelta({ upsert: payload.upsert || [], remove: payload.remove || [] }, seq);
+    }
+
+    _handleVisibility() {
+        if (document.visibilityState === "hidden") {
+            this.hiddenAt = Date.now();
+        } else if (document.visibilityState === "visible") {
+            const awayMs = this.hiddenAt ? Date.now() - this.hiddenAt : 0;
+            this.hiddenAt = null;
+            if (awayMs >= STALE_BG_MS || this.state.syncStatus !== "live") {
+                this._catchUp();
+            }
+        }
+    }
+
+    async _catchUp() {
+        if (this._syncing || this._unmounted || !this.state.loaded) {
+            return;
+        }
+        this._syncing = true;
+        this.state.syncStatus = "syncing";
+        try {
+            const res = await this.call("sync_since", this.lastSeq);
+            if (this._unmounted) return;
+            if (res.mode === "full" && res.state) {
+                this._applyFull(res.state);
+            } else if (res.mode === "delta") {
+                if (res.state) {
+                    this.state.countState = res.state;
+                }
+                this._applyDelta({ upsert: res.upsert || [], remove: res.remove || [] }, res.seq, res.minis || null);
+                this.state.syncStatus = "live";
+            } else {
+                if (typeof res.seq === "number" && res.seq > this.lastSeq) {
+                    this.lastSeq = res.seq;
+                }
+                this.state.syncStatus = "live";
+            }
+        } catch {
+            this.state.syncStatus = navigator.onLine ? "live" : "offline";
+        } finally {
+            this._syncing = false;
+        }
+    }
+
+    async recalibrate() {
+        if (this.state.recalibrating) {
+            return;
+        }
+        this.state.recalibrating = true;
+        this.state.syncStatus = "syncing";
+        try {
+            const data = await this.call("action_recalibrate");
+            this._applyFull(data);
+            const info = data.recalibrated;
+            const msg = info
+                ? `Recalibrated: +${info.added} added, -${info.removed} removed, ${info.promoted} extra promoted.`
+                : "Count recalibrated with live stock.";
+            this.notification.add(msg, { type: "success" });
+        } catch (err) {
+            this.notification.add(
+                (err && err.data && err.data.message) || "Recalibration failed.",
+                { type: "danger" }
+            );
+        } finally {
+            this.state.recalibrating = false;
+            this.focus();
         }
     }
 
@@ -195,16 +550,33 @@ export class StockCountScanner extends Component {
         Promise.resolve().then(() => this.scanRef.el && this.scanRef.el.focus());
     }
 
+    get _query() {
+        return (this.state.search || "").trim().toUpperCase();
+    }
+
     get toFind() {
-        return this.state.lines.filter((l) => l.status === "to_find");
+        const q = this._query;
+        return q ? this.state.toFind.filter((l) => l.sku.toUpperCase().includes(q)) : this.state.toFind;
     }
-    /** Every piece scanned here: on Odoo's list or extra. Newest first. */
-    get found() {
-        return this.state.lines
-            .filter((l) => l.status === "found" || l.status === "unexpected")
-            .sort((a, b) => (a.scanned_at < b.scanned_at ? 1 : -1));
+
+    get foundFiltered() {
+        const q = this._query;
+        return q ? this.state.found.filter((l) => l.sku.toUpperCase().includes(q)) : this.state.found;
     }
-    /** Found / Missing / Total rows of the weights table. */
+
+    /** Windowed Found list so OWL patches <= 50 rows instead of 1,200 on every scan. */
+    get foundVisible() {
+        return this.foundFiltered.slice(0, this.state.foundLimit);
+    }
+
+    get foundMoreCount() {
+        return Math.max(0, this.foundFiltered.length - this.state.foundLimit);
+    }
+
+    showMoreFound() {
+        this.state.foundLimit += FOUND_PAGE_SIZE;
+    }
+
     get weightRows() {
         const st = this.state.stats;
         const w = st.weights || {};
@@ -215,9 +587,7 @@ export class StockCountScanner extends Component {
             { key: "total", label: "Total", pieces: st.total, w: w.total || zero, cls: "fw-bold o_jsc_wtotal" },
         ];
     }
-    get unexpected() {
-        return this.state.lines.filter((l) => l.status === "unexpected");
-    }
+
     get banner() {
         return (this.state.last && BANNER[this.state.last.result]) || BANNER.empty;
     }
@@ -231,7 +601,6 @@ export class StockCountScanner extends Component {
         await this.submitScan(code);
     }
 
-    /** Read a code with the device camera (Odoo's own scanner dialog). */
     async _camera() {
         try {
             return ((await scanBarcode(this.env)) || "").trim();
@@ -259,7 +628,7 @@ export class StockCountScanner extends Component {
             buzz();
         }
         this.state.last = res;
-        this._apply(res);
+        this._applyDelta(res.delta, res.seq);
         this.state.piece = res.piece || null;
         this.state.pickLocation = false;
         this.focus();
@@ -310,7 +679,11 @@ export class StockCountScanner extends Component {
         this.state.busy = true;
         try {
             const data = await this.call("set_resolution", lineId, resolution, locationId);
-            this._apply(data);
+            if (data.delta) {
+                this._applyDelta(data.delta, data.seq);
+            } else if (data.lines) {
+                this._applyFull(data);
+            }
             await this._refreshPiece();
         } finally {
             this.state.busy = false;
@@ -333,9 +706,8 @@ export class StockCountScanner extends Component {
         Promise.resolve().then(() => this.badgeRef.el && this.badgeRef.el.focus());
     }
 
-    /** What approval will do, for the dialog. */
     get approvalSummary() {
-        const toFind = this.toFind;
+        const toFind = this.state.toFind;
         const n = (key) => toFind.filter((l) => l.resolution === key).length;
         return [
             { key: "found", label: "Found", value: this.state.stats.found, icon: "fa-check", cls: "text-success" },
@@ -367,14 +739,14 @@ export class StockCountScanner extends Component {
     }
 
     async approve() {
-        const badge = (this.badgeRef.el && this.badgeRef.el.value || "").trim();
+        const badge = ((this.badgeRef.el && this.badgeRef.el.value) || "").trim();
         if (!badge) {
             return;
         }
         this.state.busy = true;
         try {
             const data = await this.call("action_approve", badge);
-            this._apply(data);
+            this._applyFull(data);
             this.state.approving = false;
             const what = data.approved ? data.approved.join(", ") : "Count";
             this.notification.add(`${what} approved by ${data.approved_by}. Stock updated.`, { type: "success" });
@@ -417,3 +789,4 @@ export class StockCountScanner extends Component {
 }
 
 registry.category("actions").add("jewellery_stock_count_scanner", StockCountScanner);
+registry.category("actions").add("jewellery_stock_take_scanner", StockCountScanner);

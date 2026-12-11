@@ -6,6 +6,11 @@
             <t t-if="!state.loaded">
                 <div class="text-muted p-4">Loading…</div>
             </t>
+            <t t-elif="state.loadError">
+                <div class="alert alert-danger m-4">
+                    <i class="fa fa-exclamation-triangle me-2"/><t t-esc="state.loadError"/>
+                </div>
+            </t>
             <t t-else="">
                 <div class="o_jsc_main p-3">
                     <div class="d-flex justify-content-between align-items-start mb-3">
@@ -24,10 +29,24 @@
                                 <i class="fa fa-building me-1"/><t t-esc="state.scope"/>
                             </span>
                         </div>
-                        <span t-att-class="open ? 'badge text-bg-warning' : 'badge text-bg-success'">
-                            <t t-if="open">In progress</t>
-                            <t t-else="">Approved by <t t-esc="state.approvedBy"/></t>
-                        </span>
+                        <div class="d-flex align-items-center gap-2">
+                            <span t-if="open" t-att-class="'badge ' + (state.syncStatus === 'live' ? 'text-bg-success' : state.syncStatus === 'syncing' ? 'text-bg-info' : 'text-bg-danger')">
+                                <i t-att-class="'fa me-1 ' + (state.syncStatus === 'syncing' ? 'fa-spinner fa-spin' : 'fa-circle')"/>
+                                <t t-if="state.syncStatus === 'live'">Live</t>
+                                <t t-elif="state.syncStatus === 'syncing'">Syncing</t>
+                                <t t-else="">Offline</t>
+                            </span>
+                            <button t-if="open" type="button" class="btn btn-sm btn-outline-secondary"
+                                    t-att-disabled="state.recalibrating"
+                                    title="Recalibrate with live stock (keeps all scans)"
+                                    t-on-click="recalibrate">
+                                <i t-att-class="'fa me-1 ' + (state.recalibrating ? 'fa-spinner fa-spin' : 'fa-refresh')"/>Recalibrate
+                            </button>
+                            <span t-att-class="open ? 'badge text-bg-warning' : 'badge text-bg-success'">
+                                <t t-if="open">In progress</t>
+                                <t t-else="">Approved by <t t-esc="state.approvedBy"/></t>
+                            </span>
+                        </div>
                     </div>
 
                     <div t-if="together" class="o_jsc_list mb-3">
@@ -136,6 +155,11 @@
                         </div>
                     </div>
 
+                    <div class="mb-2">
+                        <input type="search" class="form-control form-control-sm"
+                               placeholder="Filter SKUs in lists…" t-model="state.search"/>
+                    </div>
+
                     <div class="row g-2">
                         <div class="col-6">
                             <div class="o_jsc_list">
@@ -162,11 +186,11 @@
                         <div class="col-6">
                             <div class="o_jsc_list">
                                 <div class="o_jsc_list_h text-success">
-                                    <i class="fa fa-check me-1"/>Found · <t t-esc="found.length"/>
+                                    <i class="fa fa-check me-1"/>Found · <t t-esc="foundFiltered.length"/>
                                     <span t-if="state.stats.extra" class="badge text-bg-danger ms-1"><t t-esc="state.stats.extra"/> extra</span>
                                 </div>
                                 <div class="o_jsc_scroll">
-                                    <t t-foreach="found" t-as="l" t-key="l.id">
+                                    <t t-foreach="foundVisible" t-as="l" t-key="l.id">
                                         <div t-att-class="'d-flex justify-content-between gap-2 small o_jsc_row' + (l.status === 'unexpected' ? ' o_jsc_row_extra' : '')" t-on-click="() => this.showLine(l)">
                                             <span class="font-monospace text-nowrap">
                                                 <t t-esc="l.sku"/>
@@ -179,6 +203,11 @@
                                             </span>
                                         </div>
                                     </t>
+                                    <button t-if="foundMoreCount" type="button"
+                                            class="btn btn-sm btn-link w-100 text-muted mt-1"
+                                            t-on-click="showMoreFound">
+                                        Show more (<t t-esc="foundMoreCount"/> more)
+                                    </button>
                                 </div>
                             </div>
                         </div>

@@ -18,6 +18,7 @@
         'jewellery_evaluator',
         'stock',
         'pos_hr',
+        'bus',
     ],
     'data': [
         'security/ir.model.access.csv',
