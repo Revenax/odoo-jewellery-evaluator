@@ -74,6 +74,19 @@ export function buzz() {
 
 export const MISSING_DECISIONS = ["lost", "sold_no_invoice", "other_location", "keep"];
 
+function isEditableTarget(el) {
+    if (!el || el.nodeType !== 1) {
+        return false;
+    }
+    const tag = el.tagName;
+    return (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        Boolean(el.isContentEditable)
+    );
+}
+
 /** Compute stats + weight sums from a Map<lineId, line> in one O(N) pass (< 1 ms). */
 function computeStatsFromMap(lineMap) {
     let found = 0;
@@ -198,6 +211,7 @@ export class StockCountScanner extends Component {
 
         this._onBusEvent = this._handleBusEvent.bind(this);
         this._onVisibility = this._handleVisibility.bind(this);
+        this._onGlobalKeydown = this._handleGlobalKeydown.bind(this);
         this._onOnline = () => this._catchUp();
         this._onOffline = () => {
             this.state.syncStatus = "offline";
@@ -205,6 +219,7 @@ export class StockCountScanner extends Component {
 
         onMounted(() => {
             document.addEventListener("visibilitychange", this._onVisibility);
+            window.addEventListener("keydown", this._onGlobalKeydown, true);
             window.addEventListener("online", this._onOnline);
             window.addEventListener("offline", this._onOffline);
             this.load();
@@ -213,6 +228,7 @@ export class StockCountScanner extends Component {
         onWillUnmount(() => {
             this._unmounted = true;
             document.removeEventListener("visibilitychange", this._onVisibility);
+            window.removeEventListener("keydown", this._onGlobalKeydown, true);
             window.removeEventListener("online", this._onOnline);
             window.removeEventListener("offline", this._onOffline);
             if (this.channel) {
@@ -547,7 +563,52 @@ export class StockCountScanner extends Component {
     }
 
     focus() {
-        Promise.resolve().then(() => this.scanRef.el && this.scanRef.el.focus());
+        Promise.resolve().then(() => this.scanRef.el && this.scanRef.el.focus({ preventScroll: true }));
+    }
+
+    /**
+     * Capture barcode scanner bursts and manual typing anywhere on the screen
+     * even when the scan input (or admin badge input) does not have focus.
+     */
+    _handleGlobalKeydown(ev) {
+        if (this._unmounted || !this.state.loaded || !this.open) {
+            return;
+        }
+        if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) {
+            return;
+        }
+        if (isEditableTarget(ev.target) || isEditableTarget(document.activeElement)) {
+            return;
+        }
+        if (document.querySelector(".modal.show, .o_dialog")) {
+            return;
+        }
+        const target = this.state.approving ? this.badgeRef.el : this.scanRef.el;
+        if (!target) {
+            return;
+        }
+        if (ev.key.length === 1) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            target.focus({ preventScroll: true });
+            target.value += ev.key;
+        } else if (ev.key === "Backspace" && target.value.length > 0) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            target.focus({ preventScroll: true });
+            target.value = target.value.slice(0, -1);
+        } else if (ev.key === "Enter" && target.value.trim().length > 0) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            target.focus({ preventScroll: true });
+            if (this.state.approving) {
+                this.approve();
+            } else {
+                const code = target.value.trim();
+                target.value = "";
+                this.submitScan(code);
+            }
+        }
     }
 
     get _query() {
