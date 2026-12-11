@@ -900,13 +900,45 @@ def compute_silver_product_price(
     return (float(cost), float(sale_price), float(min_sale_price))
 
 
+STONE_KIND_DIAMOND = 'diamond'
+STONE_KIND_PEARL = 'pearl'
+PEARL_COLORS = ('White', 'Cream', 'Pink', 'Golden', 'Black', 'Grey', 'Multicolour')
+
+
+def split_stone_weights(stones: list[dict]) -> tuple[float, float]:
+    """(diamond grams, pearl grams) of a piece's stone rows.
+
+    A diamond row weighs carat x qty x 0.2 g. A pearl row carries its own line
+    total in grams (``weight_g``) and its carat is ignored. A row without a
+    ``kind`` is a diamond: every stone registered before pearls existed.
+    """
+    diamonds = [(s.get('carat') or 0, s.get('quantity') or 1)
+                for s in stones if (s.get('kind') or STONE_KIND_DIAMOND) != STONE_KIND_PEARL]
+    pearl = sum((Decimal(str(s.get('weight_g') or 0))
+                 for s in stones if s.get('kind') == STONE_KIND_PEARL), Decimal('0'))
+    pearl_g = float(pearl.quantize(Decimal('0.001'), rounding=ROUND_HALF_UP))
+    return compute_diamond_weight_g(diamonds), pearl_g
+
+
+def format_pearl_note(stones: list[dict]) -> str:
+    """Invoice note for the pearl rows: ``3 Pearls 4.20G`` (qty, total grams)."""
+    parts = []
+    for s in stones:
+        if s.get('kind') != STONE_KIND_PEARL:
+            continue
+        qty = int(s.get('quantity') or 1)
+        grams = Decimal(str(s.get('weight_g') or 0)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        parts.append(f"{qty} {'Pearl' if qty == 1 else 'Pearls'} {grams}G")
+    return ' + '.join(parts)
+
+
 def compute_diamond_weight_g(stone_carat_qty: list[tuple[float, int]]) -> float:
     """
     Total stone weight in grams for a piece.
 
     diamond_weight_g = sum over stones of (carat × quantity) × 0.2
 
-    Every stone counts (there is no diamond-vs-gemstone discriminator). The
+    Diamond rows only: callers pass pearls separately (split_stone_weights). The
     carat→gram factor is the fixed metric carat (0.2 g).
 
     Args:
@@ -1055,6 +1087,8 @@ def format_diamond_note(stones: list[dict]) -> str:
     """
     parts: list[str] = []
     for stone in stones:
+        if stone.get("kind") == STONE_KIND_PEARL:
+            continue
         qty = int(stone.get("quantity") or 1)
         total = total_carat_for(stone.get("carat", 0), qty)
         code = STONE_SHAPE_CODES.get((stone.get("shape") or "").strip(), "")
@@ -1176,6 +1210,7 @@ def inventory_cost_egp(
     if jewellery_type in GOLD_JEWELLERY_TYPES or jewellery_type == 'silver':
         cost = Decimal(str(metal_cost_egp or 0))
         return float(cost.quantize(two_dp, rounding=ROUND_HALF_UP)) if cost > 0 else None
+    # loose_pearl: no price yet, so no cost (keeps 0).
     if jewellery_type not in ('diamond_jewellery', 'center_stone'):
         return None
     rate = Decimal(str(usd_rate or 0))
