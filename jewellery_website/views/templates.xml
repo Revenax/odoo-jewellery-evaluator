@@ -34,12 +34,12 @@
                     <span class="text-muted">Reference</span>
                     <span class="ms-1" t-out="product.default_code"/>
                 </li>
-                <li t-if="product.gold_purity and product.jewellery_type != 'center_stone'">
+                <li t-if="product.gold_purity and product.jewellery_type not in ('center_stone', 'loose_pearl')">
                     <span class="text-muted">Karat</span>
                     <span class="ms-1" t-out="product.gold_purity"/>
                     <span t-if="product.jewellery_type == 'diamond_jewellery'"> gold</span>
                 </li>
-                <li t-if="product.jewellery_weight_g and product.jewellery_type != 'center_stone'">
+                <li t-if="product.jewellery_weight_g and product.jewellery_type not in ('center_stone', 'loose_pearl')">
                     <span class="text-muted">Weight</span>
                     <span class="ms-1" t-out="'%.2f g' % product.jewellery_weight_g"/>
                 </li>
@@ -47,7 +47,15 @@
                      prices). Read server-side and print only shape, count, carat,
                      colour and clarity; never grant the public an ACL on it. -->
                 <t t-foreach="product.sudo().stone_ids" t-as="stone">
-                    <li>
+                    <li t-if="stone.stone_kind == 'pearl'">
+                        <span class="text-muted">Pearl</span>
+                        <span class="ms-1">
+                            <t t-out="stone.quantity"/> ×
+                            <t t-out="'%.2f g' % stone.weight_g"/>
+                            <t t-if="stone.pearl_color">(<t t-out="stone.pearl_color"/>)</t>
+                        </span>
+                    </li>
+                    <li t-else="">
                         <span class="text-muted">Stone</span>
                         <span class="ms-1">
                             <t t-out="stone.quantity"/> ×

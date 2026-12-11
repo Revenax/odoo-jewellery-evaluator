@@ -255,7 +255,11 @@ export class TransferPopup extends Component {
     }
     stonesText(piece) {
         return (piece.stones || [])
-            .map((s) => `${s.qty}× ${s.shape} ${Number(s.carat).toFixed(3)}ct ${s.color}/${s.clarity}`)
+            .map((s) =>
+                s.kind === "pearl"
+                    ? `${s.qty}× Pearl ${Number(s.weight_g).toFixed(2)}g ${s.pearl_color}`.trim()
+                    : `${s.qty}× ${s.shape} ${Number(s.carat).toFixed(3)}ct ${s.color}/${s.clarity}`
+            )
             .join(" · ");
     }
 

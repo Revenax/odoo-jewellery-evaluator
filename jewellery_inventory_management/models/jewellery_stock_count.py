@@ -519,12 +519,13 @@ class JewelleryStockCount(models.Model):
             'weights': {
                 'jewellery': tmpl.gross_jewellery_weight_g,
                 'net_gold': tmpl.net_gold_weight_g,
-                'stones': tmpl.diamond_weight_g,
+                'stones': tmpl.stones_weight_g,
                 'reading': tmpl.weight_reading_g,
             },
             'stones': [{
                 'qty': st.quantity, 'shape': st.shape or '', 'carat': st.total_carat,
                 'color': st.color or '', 'clarity': st.clarity or '',
+                'kind': st.stone_kind, 'weight_g': st.weight_g, 'pearl_color': st.pearl_color or '',
             } for st in stones],
             'price': tmpl.list_price,
             'image': f'/web/image/product.product/{product.id}/image_512' if product.image_128 else '',
@@ -679,7 +680,7 @@ class JewelleryStockCountLine(models.Model):
         related='product_id.product_tmpl_id.net_gold_weight_g',
         string='Net Gold (g)', store=True, digits=(16, 3))
     stones_weight_g = fields.Float(
-        related='product_id.product_tmpl_id.diamond_weight_g',
+        related='product_id.product_tmpl_id.stones_weight_g',
         string='Stones (g)', store=True, digits=(16, 3))
     jewellery_weight_g = fields.Float(
         related='product_id.product_tmpl_id.gross_jewellery_weight_g',

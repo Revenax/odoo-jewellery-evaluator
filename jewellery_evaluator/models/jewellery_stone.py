@@ -10,7 +10,10 @@ from ..utils import (
     CARAT_DECIMALS,
     CARAT_MAX,
     CARAT_MIN,
+    PEARL_COLORS,
+    STONE_KIND_PEARL,
     format_diamond_note,
+    format_pearl_note,
     get_stone_price_usd,
     total_carat_for,
 )
@@ -37,6 +40,9 @@ STONE_SHAPE_SELECTION = [
     ('Baguette', 'Baguette'),
 ]
 
+STONE_KIND_SELECTION = [('diamond', 'Diamond'), ('pearl', 'Pearl')]
+PEARL_COLOR_SELECTION = [(c, c) for c in PEARL_COLORS]
+
 # GIA clarity scale
 STONE_CLARITY_SELECTION = [
     ('LC', 'LC'),
@@ -61,9 +67,25 @@ class JewelleryStone(models.Model):
     )
     sequence = fields.Integer(default=10)
 
+    stone_kind = fields.Selection(
+        selection=STONE_KIND_SELECTION,
+        string='Kind',
+        required=True,
+        default='diamond',
+        help='Diamond: carat x qty, priced. Pearl: total grams + qty, no price yet.',
+    )
+    weight_g = fields.Float(
+        string='Pearl Weight (g)',
+        digits=(16, 3),
+        help='Pearls only: total grams of every pearl in this line.',
+    )
+    pearl_color = fields.Selection(
+        selection=PEARL_COLOR_SELECTION,
+        string='Pearl Colour',
+    )
+
     carat = fields.Float(
         string='Carat / Stone',
-        required=True,
         digits=(7, CARAT_DECIMALS),
         help='Carat weight of ONE stone (cps), 0.000001 – 9.999999. '
              'For several identical stones enter the per-stone weight here and '
@@ -121,26 +143,40 @@ class JewelleryStone(models.Model):
              "diamond, the shape letter, then the total carat for the line.",
     )
 
-    @api.depends('carat', 'quantity', 'shape')
+    @api.depends('carat', 'quantity', 'shape', 'stone_kind', 'weight_g')
     def _compute_invoice_display(self):
         # Same formatter as product.invoice_diamond_note, so the per-stone row
         # on the invoice and the summary note can never drift apart.
         for stone in self:
+            if stone.stone_kind == STONE_KIND_PEARL:
+                stone.invoice_display = format_pearl_note([{
+                    'kind': STONE_KIND_PEARL,
+                    'quantity': stone.quantity,
+                    'weight_g': stone.weight_g,
+                }])
+                continue
             stone.invoice_display = format_diamond_note([{
                 'carat': stone.carat,
                 'quantity': stone.quantity,
                 'shape': stone.shape,
             }])
 
-    @api.depends('carat', 'quantity')
+    @api.depends('carat', 'quantity', 'stone_kind')
     def _compute_total_carat(self):
         for stone in self:
-            stone.total_carat = total_carat_for(stone.carat, stone.quantity)
+            stone.total_carat = (
+                0.0 if stone.stone_kind == STONE_KIND_PEARL
+                else total_carat_for(stone.carat, stone.quantity)
+            )
 
-    @api.constrains('carat')
+    @api.constrains('carat', 'stone_kind', 'weight_g')
     def _check_carat_range(self):
         for stone in self:
-            if not (CARAT_MIN <= stone.carat <= CARAT_MAX):
+            if stone.stone_kind == STONE_KIND_PEARL:
+                if (stone.weight_g or 0) <= 0:
+                    raise ValidationError('A pearl line needs its total weight in grams.')
+                continue
+            if not (CARAT_MIN <= (stone.carat or 0) <= CARAT_MAX):
                 raise ValidationError(
                     f'Carat / Stone must be between {CARAT_MIN:.6f} and '
                     f'{CARAT_MAX:.6f} (got {stone.carat:.6f}). Note this is the '
@@ -155,7 +191,8 @@ class JewelleryStone(models.Model):
                     f'Quantity must be at least 1 (got {stone.quantity}).'
                 )
 
-    @api.depends('carat', 'quantity', 'shape', 'color', 'clarity', 'product_tmpl_id.jewellery_type')
+    @api.depends('carat', 'quantity', 'shape', 'color', 'clarity', 'stone_kind',
+                 'product_tmpl_id.jewellery_type')
     def _compute_unit_price_usd(self):
         # < 0.25 ct -> 5 carat tiers; >= 0.25 ct -> Rapaport grid (Round/Pear),
         # falling back to the tier price when the grid has no matching cell.
@@ -163,6 +200,10 @@ class JewelleryStone(models.Model):
         # edit is propagated by the editor's save (which recomputes stones) and,
         # for prices, by the diamond cron.
         for stone in self:
+            if stone.stone_kind == STONE_KIND_PEARL:
+                # Pearls have no price yet (owner, 2026-12-09).
+                stone.unit_price_usd = stone.total_price_usd = 0.0
+                continue
             # A Center Stone prices from the raw Rap list less its size band.
             price = get_stone_price_usd(
                 self.env, stone.shape, stone.carat, stone.color, stone.clarity,

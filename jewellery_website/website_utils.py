@@ -109,6 +109,7 @@ def website_title(category_name, jewellery_type, purity, weight_g, total_carat, 
 
     18K Gold Ring · 4.45 g        Diamond Ring · 18K Gold · 0.52 ct
     24K Gold Bar · 10 g           Loose Diamond · 0.75 ct
+    Loose Pearl · 1.50 g
     Diamond Twin Ring · 18K Gold · 0.31 ct · Ring A
     """
     material, kind = _split_category(category_name)
@@ -116,7 +117,11 @@ def website_title(category_name, jewellery_type, purity, weight_g, total_carat, 
         return None
     weight = float(weight_g or 0)
     carat = float(total_carat or 0)
-    if jewellery_type == 'center_stone' or kind == 'Center Stone':
+    if jewellery_type == 'loose_pearl' or kind == 'Loose Pearl':
+        parts = ['Loose Pearl']
+        if weight > 0:
+            parts.append(f'{_fmt_weight(weight)} g')
+    elif jewellery_type == 'center_stone' or kind == 'Center Stone':
         parts = ['Loose Diamond']
         if carat > 0:
             parts.append(f'{_fmt_carat(carat)} ct')

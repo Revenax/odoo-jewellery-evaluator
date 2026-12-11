@@ -243,7 +243,11 @@
                             <div t-if="pc.stones.length" class="mb-3">
                                 <div class="o_jsc_list_h">Stones</div>
                                 <t t-foreach="pc.stones" t-as="st" t-key="st_index">
-                                    <div class="small">
+                                    <div t-if="st.kind === 'pearl'" class="small">
+                                        <t t-esc="st.qty"/> × Pearl · <t t-esc="fmt(st.weight_g, 2)"/> g
+                                        <t t-if="st.pearl_color"> · <t t-esc="st.pearl_color"/></t>
+                                    </div>
+                                    <div t-else="" class="small">
                                         <t t-esc="st.qty"/> × <t t-esc="st.shape"/> · <t t-esc="fmt(st.carat, 3)"/> ct
                                         <t t-if="st.color"> · <t t-esc="st.color"/></t>
                                         <t t-if="st.clarity"> · <t t-esc="st.clarity"/></t>

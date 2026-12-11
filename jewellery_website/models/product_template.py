@@ -45,14 +45,15 @@ class ProductTemplate(models.Model):
     )
 
     @api.depends('name', 'categ_id.complete_name', 'jewellery_type', 'gold_purity',
-                 'jewellery_weight_g', 'stone_ids.total_carat', 'default_code')
+                 'jewellery_weight_g', 'pearl_weight_g', 'stone_ids.total_carat', 'default_code')
     def _compute_website_title(self):
         for tmpl in self:
             tmpl.website_title = website_title(
                 tmpl.categ_id.complete_name,
                 tmpl.jewellery_type,
                 tmpl.gold_purity,
-                tmpl.jewellery_weight_g,
+                (tmpl.pearl_weight_g if tmpl.jewellery_type == 'loose_pearl'
+                 else tmpl.jewellery_weight_g),
                 sum(tmpl.stone_ids.mapped('total_carat')),
                 tmpl.default_code,
             ) or tmpl.name

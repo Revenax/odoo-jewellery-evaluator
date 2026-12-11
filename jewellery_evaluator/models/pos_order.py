@@ -32,6 +32,7 @@ JEWELLERY_TYPE_SELECTION = [
     ('gold_bars', 'Gold Bars'),
     ('diamond_jewellery', 'Diamond Jewellery'),
     ('center_stone', 'Center Stone'),
+    ('loose_pearl', 'Loose Pearl'),
     ('silver', 'Silver'),
 ]
 SILVER_PURITY_SELECTION = [

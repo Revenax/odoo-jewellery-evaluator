@@ -26,6 +26,7 @@ JEWELLERY_TYPE_SELECTION = [
     ('gold_bars', 'Gold Bars'),
     ('diamond_jewellery', 'Diamond Jewellery'),
     ('center_stone', 'Center Stone'),
+    ('loose_pearl', 'Loose Pearl'),
     ('silver', 'Silver'),
 ]
 SILVER_PURITY_SELECTION = [
@@ -128,7 +129,7 @@ class AccountMoveLine(models.Model):
             if not weight and tmpl:
                 # Diamond pieces are quoted GROSS (gold + stones); everything
                 # else uses the plain jewellery weight.
-                if tmpl.jewellery_type in ('diamond_jewellery', 'center_stone'):
+                if tmpl.jewellery_type in ('diamond_jewellery', 'center_stone', 'loose_pearl'):
                     weight = tmpl.gross_jewellery_weight_g
                 else:
                     weight = tmpl.jewellery_weight_g

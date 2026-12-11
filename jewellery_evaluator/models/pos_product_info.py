@@ -33,7 +33,7 @@ class ProductTemplate(models.Model):
         jtype = self.jewellery_type
         if not jtype:
             return {"is_jewellery": False}
-        is_diamond = jtype in ("diamond_jewellery", "center_stone")
+        is_diamond = jtype in ("diamond_jewellery", "center_stone", "loose_pearl")
         is_silver = jtype == "silver"
 
         def g(value):
@@ -42,7 +42,7 @@ class ProductTemplate(models.Model):
         if is_diamond:
             weights = [
                 {"label": _("Gold"), "value": g(self.net_gold_weight_g)},
-                {"label": _("Stones"), "value": g(self.diamond_weight_g)},
+                {"label": _("Stones"), "value": g(self.stones_weight_g)},
                 {"label": _("Gross"), "value": g(self.gross_jewellery_weight_g)},
             ]
         else:
@@ -65,6 +65,16 @@ class ProductTemplate(models.Model):
                 return dict(Stone._fields[fname].selection).get(value, value)
 
             for s in self.stone_ids:
+                if s.stone_kind == "pearl":
+                    stones.append({
+                        "carat": "",
+                        "total_carat": f"{format_weight_g(s.weight_g)} g",
+                        "quantity": s.quantity,
+                        "shape": _("Pearl"),
+                        "color": slabel("pearl_color", s.pearl_color),
+                        "clarity": "",
+                    })
+                    continue
                 stones.append({
                     "carat": format_carat(s.carat),
                     "total_carat": format_carat(s.total_carat),

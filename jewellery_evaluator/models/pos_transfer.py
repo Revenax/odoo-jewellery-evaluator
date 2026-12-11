@@ -162,6 +162,7 @@ class PosSession(models.Model):
         stones = [{
             'qty': st.quantity, 'shape': st.shape or '', 'carat': st.total_carat,
             'color': st.color or '', 'clarity': st.clarity or '',
+            'kind': st.stone_kind, 'weight_g': st.weight_g, 'pearl_color': st.pearl_color or '',
         } for st in tmpl.stone_ids]
         return {
             'product_id': product.id,
@@ -173,7 +174,7 @@ class PosSession(models.Model):
             'karat': tmpl.gold_purity or tmpl.silver_purity or '',
             'jewellery': round(tmpl.gross_jewellery_weight_g or 0.0, 3),
             'net_gold': round(tmpl.net_gold_weight_g or 0.0, 3),
-            'stones_g': round(tmpl.diamond_weight_g or 0.0, 3),
+            'stones_g': round(tmpl.stones_weight_g or 0.0, 3),
             'reading': round(tmpl.weight_reading_g or 0.0, 3),
             'stones': stones,
             'price': tmpl.list_price,
@@ -309,8 +310,11 @@ class PosSession(models.Model):
                 'jewellery_type': info['type'], 'karat': info['karat'], 'qty': qty,
                 'jewellery_weight_g': info['jewellery'], 'net_gold_weight_g': info['net_gold'],
                 'stones_weight_g': info['stones_g'], 'weight_reading_g': info['reading'],
-                'stones': '; '.join(f"{s['qty']:g}x {s['shape']} {s['carat']:.3f}ct {s['color']}/{s['clarity']}"
-                                    for s in info['stones']),
+                'stones': '; '.join(
+                    f"{s['qty']:g}x Pearl {s['weight_g']:.2f}g {s['pearl_color']}".strip()
+                    if s.get('kind') == 'pearl'
+                    else f"{s['qty']:g}x {s['shape']} {s['carat']:.3f}ct {s['color']}/{s['clarity']}"
+                    for s in info['stones']),
                 'list_price': info['price'],
                 'scanned_at': fields.Datetime.to_datetime(scanned[:19].replace('T', ' ')) if scanned else False,
             })

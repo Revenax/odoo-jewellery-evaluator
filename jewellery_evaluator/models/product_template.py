@@ -13,12 +13,12 @@ from ..utils import (
     SERIAL_SKU_SQL_REGEX,
     _get_diamond_config_float,
     compute_diamond_jewellery_price,
-    compute_diamond_weight_g,
     compute_gold_product_price,
     compute_silver_product_price,
     compute_sku_prefix,
     compute_weight_reading_g,
     format_diamond_note,
+    format_pearl_note,
     format_weight_g,
     get_markup_per_gram,
     get_min_markup_per_gram,
@@ -27,6 +27,7 @@ from ..utils import (
     get_ticket_weight_g,
     is_serial_sku,
     jewellery_line_description,
+    split_stone_weights,
 )
 
 _logger = logging.getLogger(__name__)
@@ -47,6 +48,7 @@ class ProductTemplate(models.Model):
         ('gold_bars', 'Gold Bars'),
         ('diamond_jewellery', 'Diamond Jewellery'),
         ('center_stone', 'Center Stone'),
+        ('loose_pearl', 'Loose Pearl'),
         ('silver', 'Silver'),
     ]
 
@@ -333,6 +335,22 @@ class ProductTemplate(models.Model):
         readonly=True,
         help='Total stone weight: sum of (carat × qty) × 0.2 across all stones.',
     )
+    pearl_weight_g = fields.Float(
+        string='Pearl Weight (g)',
+        digits=(16, 3),
+        compute='_compute_jewellery_weights',
+        store=True,
+        readonly=True,
+        help='Total grams of the pearl lines (no price yet).',
+    )
+    stones_weight_g = fields.Float(
+        string='Stones Weight (g)',
+        digits=(16, 3),
+        compute='_compute_jewellery_weights',
+        store=True,
+        readonly=True,
+        help='Everything that is not metal: diamonds + pearls.',
+    )
     net_gold_weight_g = fields.Float(
         string='Net Gold Weight (g)',
         digits=(16, 3),
@@ -390,17 +408,21 @@ class ProductTemplate(models.Model):
     @api.depends(
         'jewellery_type', 'gross_jewellery_weight_g',
         'stone_ids.carat', 'stone_ids.quantity', 'stone_ids.shape',
+        'stone_ids.stone_kind', 'stone_ids.weight_g',
     )
     def _compute_invoice_display(self):
         for record in self:
-            if record.jewellery_type in ('diamond_jewellery', 'center_stone') and record.stone_ids:
+            if (record.jewellery_type in ('diamond_jewellery', 'center_stone', 'loose_pearl')
+                    and record.stone_ids):
                 # Total piece weight = gold + stones, summed into one number.
                 record.invoice_weight_display = format_weight_g(
                     record.gross_jewellery_weight_g
                 )
-                record.invoice_diamond_note = format_diamond_note(
-                    [{'carat': s.carat, 'quantity': s.quantity, 'shape': s.shape}
-                     for s in record.stone_ids]
+                rows = [{'kind': s.stone_kind, 'carat': s.carat, 'quantity': s.quantity,
+                         'shape': s.shape, 'weight_g': s.weight_g}
+                        for s in record.stone_ids]
+                record.invoice_diamond_note = ' + '.join(
+                    n for n in (format_diamond_note(rows), format_pearl_note(rows)) if n
                 )
             else:
                 record.invoice_weight_display = False
@@ -511,7 +533,8 @@ class ProductTemplate(models.Model):
             ('qty_available', '>', 0),
         ]
 
-    @api.depends('jewellery_weight_g', 'stone_ids.carat', 'stone_ids.quantity')
+    @api.depends('jewellery_weight_g', 'stone_ids.carat', 'stone_ids.quantity',
+                 'stone_ids.stone_kind', 'stone_ids.weight_g')
     def _compute_jewellery_weights(self):
         """Per-piece weight breakdown (net gold, diamond, gross, weight reading).
 
@@ -521,12 +544,16 @@ class ProductTemplate(models.Model):
         """
         ticket_weight = get_ticket_weight_g(self.env)
         for record in self:
-            diamond_g = compute_diamond_weight_g(
-                [(s.carat, s.quantity) for s in record.stone_ids]
-            )
+            diamond_g, pearl_g = split_stone_weights([
+                {'kind': s.stone_kind, 'carat': s.carat, 'quantity': s.quantity,
+                 'weight_g': s.weight_g}
+                for s in record.stone_ids
+            ])
             net_gold = record.jewellery_weight_g or 0.0
-            gross = net_gold + diamond_g
+            gross = net_gold + diamond_g + pearl_g
             record.diamond_weight_g = diamond_g
+            record.pearl_weight_g = pearl_g
+            record.stones_weight_g = diamond_g + pearl_g
             record.net_gold_weight_g = net_gold
             record.gross_jewellery_weight_g = gross
             record.weight_reading_g = compute_weight_reading_g(gross, ticket_weight)

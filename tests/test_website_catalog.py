@@ -165,3 +165,8 @@ class TestRankSimilar:
     def test_zero_price_target_does_not_divide_by_zero(self):
         target = self._p(1, set(), 'silver', 0)
         assert wu.rank_similar(target, [self._p(2, set(), 'silver', 10)]) == [2]
+
+
+class TestLoosePearlTitle:
+    def test_loose_pearl_title(self):
+        assert wu.website_title("Diamond / Loose Pearl", "loose_pearl", "", 1.5, 0) == "Loose Pearl · 1.50 g"

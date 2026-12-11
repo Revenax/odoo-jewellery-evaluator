@@ -84,7 +84,7 @@ class JewelleryLedger(models.AbstractModel):
         if not product:
             return 0.0
         tmpl = product.product_tmpl_id
-        if tmpl.jewellery_type in ('diamond_jewellery', 'center_stone'):
+        if tmpl.jewellery_type in ('diamond_jewellery', 'center_stone', 'loose_pearl'):
             return tmpl.gross_jewellery_weight_g or 0.0
         return tmpl.jewellery_weight_g or 0.0
 

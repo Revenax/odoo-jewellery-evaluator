@@ -14,7 +14,8 @@
                             <group col="2">
                                 <field name="jewellery_type"/>
                                 <field name="jewellery_weight_g"
-                                   invisible="not jewellery_type or jewellery_type in ('diamond_jewellery', 'center_stone')"/>
+                                   invisible="not jewellery_type or jewellery_type in ('diamond_jewellery', 'center_stone', 'loose_pearl')"/>
+                                <field name="pearl_weight_g" readonly="1" invisible="not pearl_weight_g"/>
                             </group>
 
                         <!-- Gold (local / foreign / bars) -->
@@ -56,36 +57,42 @@
                         </group>
                     </group>
                     <!-- Stones table: outside <group> so the editable list shows "Add a line" -->
-                    <separator string="Stones" invisible="jewellery_type not in ('diamond_jewellery', 'center_stone')"/>
+                    <separator string="Stones" invisible="jewellery_type not in ('diamond_jewellery', 'center_stone', 'loose_pearl')"/>
                     <field name="stone_ids" nolabel="1" colspan="2"
-                           invisible="jewellery_type not in ('diamond_jewellery', 'center_stone')">
+                           invisible="jewellery_type not in ('diamond_jewellery', 'center_stone', 'loose_pearl')">
                         <list editable="bottom">
                             <control>
                                 <create string="Add a stone"/>
                             </control>
                             <field name="sequence" widget="handle"/>
-                            <field name="carat" string="Carat / Stone"/>
+                            <field name="stone_kind"/>
+                            <field name="carat" string="Carat / Stone" invisible="stone_kind == 'pearl'"/>
                             <field name="quantity" string="Qty"/>
-                            <field name="total_carat" readonly="1" string="Total Carat"/>
-                            <field name="color"/>
-                            <field name="cut"/>
-                            <field name="shape"/>
-                            <field name="clarity"/>
+                            <field name="total_carat" readonly="1" string="Total Carat" invisible="stone_kind == 'pearl'"/>
+                            <field name="weight_g" invisible="stone_kind != 'pearl'"/>
+                            <field name="pearl_color" invisible="stone_kind != 'pearl'"/>
+                            <field name="color" invisible="stone_kind == 'pearl'"/>
+                            <field name="cut" invisible="stone_kind == 'pearl'"/>
+                            <field name="shape" invisible="stone_kind == 'pearl'"/>
+                            <field name="clarity" invisible="stone_kind == 'pearl'"/>
                             <field name="unit_price_usd" readonly="1" string="Unit Price (USD)"/>
                             <field name="total_price_usd" readonly="1" string="Total Price (USD)"/>
                         </list>
                         <form>
                             <group>
                                 <group>
-                                    <field name="carat" string="Carat / Stone"/>
+                                    <field name="stone_kind"/>
+                                    <field name="carat" string="Carat / Stone" invisible="stone_kind == 'pearl'"/>
                                     <field name="quantity" string="Qty"/>
-                                    <field name="total_carat" readonly="1" string="Total Carat"/>
-                                    <field name="color"/>
-                                    <field name="clarity"/>
+                                    <field name="total_carat" readonly="1" string="Total Carat" invisible="stone_kind == 'pearl'"/>
+                                    <field name="weight_g" invisible="stone_kind != 'pearl'"/>
+                                    <field name="pearl_color" invisible="stone_kind != 'pearl'"/>
+                                    <field name="color" invisible="stone_kind == 'pearl'"/>
+                                    <field name="clarity" invisible="stone_kind == 'pearl'"/>
                                 </group>
                                 <group>
-                                    <field name="shape"/>
-                                    <field name="cut"/>
+                                    <field name="shape" invisible="stone_kind == 'pearl'"/>
+                                    <field name="cut" invisible="stone_kind == 'pearl'"/>
                                     <field name="unit_price_usd" readonly="1"/>
                                 </group>
                             </group>
