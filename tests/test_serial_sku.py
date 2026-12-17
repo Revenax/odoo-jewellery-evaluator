@@ -13,11 +13,11 @@ try:
     from jewellery_evaluator_utils import is_serial_sku
 except ImportError:
     import importlib.util
-    _project_root = os.path.join(os.path.dirname(__file__), '..')
+
+    _project_root = os.path.join(os.path.dirname(__file__), "..")
     sys.path.insert(0, os.path.abspath(_project_root))
     _utils_path = os.path.abspath(
-        os.path.join(os.path.dirname(__file__), "..",
-                     "jewellery_evaluator", "utils.py")
+        os.path.join(os.path.dirname(__file__), "..", "jewellery_evaluator", "utils.py")
     )
     spec = importlib.util.spec_from_file_location("utils", _utils_path)
     utils = importlib.util.module_from_spec(spec)
@@ -26,6 +26,7 @@ except ImportError:
 
 
 # --- unique register pieces (PREFIX-NNNN, optional twin letter) -> True --------
+
 
 def test_gold_ring_serial():
     assert is_serial_sku("GRL1-0001") is True
@@ -57,6 +58,7 @@ def test_serial_coin_and_bar_with_serial():
 
 
 # --- fungible / non-serial SKUs -> False --------------------------------------
+
 
 def test_weight_bar_not_serial():
     assert is_serial_sku("GB-BTC-1G") is False

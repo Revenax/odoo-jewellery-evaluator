@@ -66,23 +66,27 @@ class ProductTemplate(models.Model):
 
             for s in self.stone_ids:
                 if s.stone_kind == "pearl":
-                    stones.append({
-                        "carat": "",
-                        "total_carat": f"{format_weight_g(s.weight_g)} g",
-                        "quantity": s.quantity,
-                        "shape": _("Pearl"),
-                        "color": slabel("pearl_color", s.pearl_color),
-                        "clarity": "",
-                    })
+                    stones.append(
+                        {
+                            "carat": "",
+                            "total_carat": f"{format_weight_g(s.weight_g)} g",
+                            "quantity": s.quantity,
+                            "shape": _("Pearl"),
+                            "color": slabel("pearl_color", s.pearl_color),
+                            "clarity": "",
+                        }
+                    )
                     continue
-                stones.append({
-                    "carat": format_carat(s.carat),
-                    "total_carat": format_carat(s.total_carat),
-                    "quantity": s.quantity,
-                    "shape": slabel("shape", s.shape),
-                    "color": slabel("color", s.color),
-                    "clarity": slabel("clarity", s.clarity),
-                })
+                stones.append(
+                    {
+                        "carat": format_carat(s.carat),
+                        "total_carat": format_carat(s.total_carat),
+                        "quantity": s.quantity,
+                        "shape": slabel("shape", s.shape),
+                        "color": slabel("color", s.color),
+                        "clarity": slabel("clarity", s.clarity),
+                    }
+                )
 
         return {
             "is_jewellery": True,

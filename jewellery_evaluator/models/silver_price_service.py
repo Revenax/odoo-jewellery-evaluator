@@ -15,8 +15,8 @@ _logger = logging.getLogger(__name__)
 
 
 class SilverPriceService(models.Model):
-    _name = 'silver.price.service'
-    _description = 'Silver Price Service'
+    _name = "silver.price.service"
+    _description = "Silver Price Service"
 
     def get_current_silver_price_999(self):
         """
@@ -37,21 +37,23 @@ class SilverPriceService(models.Model):
 
         :return: float - Silver 999 price per gram
         """
-        ICP = self.env['ir.config_parameter'].sudo()
+        ICP = self.env["ir.config_parameter"].sudo()
         # The only live source: the local price feed (price_feed/edahab_feed.py).
         # The old headless-Chrome scrape was removed on 2026-10-11.
-        gold_service = self.env['gold.price.service']
+        gold_service = self.env["gold.price.service"]
         feed_url = gold_service._price_feed_url()
         if feed_url:
-            side = ICP.get_param('jewellery_evaluator.price_feed_side', 'ask')
-            price = price_from_feed(gold_service._read_price_feed(feed_url), 'silver_999', side=side)
-            ICP.set_param('jewellery_evaluator.silver_fallback_price', str(price))
-            _logger.info('Silver price from local feed: %s; fallback price updated', price)
+            side = ICP.get_param("jewellery_evaluator.price_feed_side", "ask")
+            price = price_from_feed(
+                gold_service._read_price_feed(feed_url), "silver_999", side=side
+            )
+            ICP.set_param("jewellery_evaluator.silver_fallback_price", str(price))
+            _logger.info("Silver price from local feed: %s; fallback price updated", price)
             return price
 
         raise ValueError(
-            'Local price feed is switched off (jewellery_evaluator.price_feed_url); '
-            'silver is priced from the stored value.'
+            "Local price feed is switched off (jewellery_evaluator.price_feed_url); "
+            "silver is priced from the stored value."
         )
 
     def _get_fallback_silver_price(self):
@@ -61,25 +63,22 @@ class SilverPriceService(models.Model):
 
         :return: float - Fallback silver 999 price per gram (0.0 if not configured)
         """
-        fallback_price_str = self.env['ir.config_parameter'].sudo().get_param(
-            'jewellery_evaluator.silver_fallback_price',
-            '0.0'
+        fallback_price_str = (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param("jewellery_evaluator.silver_fallback_price", "0.0")
         )
         try:
-            fallback_price = float(
-                str(fallback_price_str).replace(',', '').strip()
-            )
+            fallback_price = float(str(fallback_price_str).replace(",", "").strip())
             if fallback_price < 0:
                 _logger.warning(
-                    'Invalid fallback silver price configured: %s. Using 0.0',
-                    fallback_price_str
+                    "Invalid fallback silver price configured: %s. Using 0.0", fallback_price_str
                 )
                 return 0.0
             return fallback_price
         except (ValueError, TypeError):
             _logger.warning(
-                'Invalid fallback silver price format: %s. Using 0.0',
-                fallback_price_str
+                "Invalid fallback silver price format: %s. Using 0.0", fallback_price_str
             )
             return 0.0
 
@@ -88,25 +87,27 @@ class SilverPriceService(models.Model):
         """Store silver 999 price. Available for external scripts via RPC."""
         if price_per_gram is None or price_per_gram <= 0:
             return
-        self.env['ir.config_parameter'].sudo().set_param(
-            'jewellery_evaluator.silver_fallback_price', str(price_per_gram)
+        self.env["ir.config_parameter"].sudo().set_param(
+            "jewellery_evaluator.silver_fallback_price", str(price_per_gram)
         )
-        _logger.info('Silver 999 price updated: %s per gram', price_per_gram)
+        _logger.info("Silver 999 price updated: %s per gram", price_per_gram)
 
     @api.model
-    def _cron_log(self, message, level='INFO'):
+    def _cron_log(self, message, level="INFO"):
         """Write a UI-visible run entry to Settings > Technical > Logging so the
         silver cron's start/end is auditable without tailing the server log."""
-        self.env['ir.logging'].sudo().create({
-            'name': 'jewellery_evaluator.silver_price_cron',
-            'type': 'server',
-            'dbname': self.env.cr.dbname,
-            'level': level,
-            'message': message,
-            'path': self._name,
-            'func': 'update_all_silver_product_prices',
-            'line': '0',
-        })
+        self.env["ir.logging"].sudo().create(
+            {
+                "name": "jewellery_evaluator.silver_price_cron",
+                "type": "server",
+                "dbname": self.env.cr.dbname,
+                "level": level,
+                "message": message,
+                "path": self._name,
+                "func": "update_all_silver_product_prices",
+                "line": "0",
+            }
+        )
 
     def update_all_silver_product_prices(self):
         """
@@ -122,112 +123,111 @@ class SilverPriceService(models.Model):
         """
         start = time.perf_counter()
         started_at = fields.Datetime.to_string(fields.Datetime.now())
-        _logger.info('[silver-cron] started at %s', started_at)
+        _logger.info("[silver-cron] started at %s", started_at)
 
         try:
             try:
                 base_silver_price = self._fetch_silver_price_from_web()
             except Exception as e:
                 _logger.warning(
-                    'Silver price feed failed (%s); falling back to stored value.',
+                    "Silver price feed failed (%s); falling back to stored value.",
                     str(e),
                 )
                 # Not fatal — we still price from the cache. Hourly idempotency:
                 # the cron is frequent.
                 pulse.notify_in_background(
-                    'vendor-down',
-                    'Silver price feed failed',
-                    f'The local price feed gave no silver price: {e}. Silver is '
-                    f'being priced from the last stored value.',
-                    {'vendor': 'price-feed-silver', 'error': str(e)[:500]},
-                    pulse.make_idempotency_key(
-                        'silver-vendor-down', started_at[:13]),
+                    "vendor-down",
+                    "Silver price feed failed",
+                    f"The local price feed gave no silver price: {e}. Silver is "
+                    f"being priced from the last stored value.",
+                    {"vendor": "price-feed-silver", "error": str(e)[:500]},
+                    pulse.make_idempotency_key("silver-vendor-down", started_at[:13]),
                     env=self.env,
                 )
                 base_silver_price = self._get_fallback_silver_price()
 
             if base_silver_price <= 0:
-                msg = ('Silver price cron: no price (live scrape and stored '
-                       'fallback both unavailable); nothing updated.')
-                _logger.warning('[silver-cron] %s', msg)
-                self._cron_log(msg, level='WARNING')
+                msg = (
+                    "Silver price cron: no price (live scrape and stored "
+                    "fallback both unavailable); nothing updated."
+                )
+                _logger.warning("[silver-cron] %s", msg)
+                self._cron_log(msg, level="WARNING")
                 pulse.notify_in_background(
-                    'job-failed',
-                    'Silver price unavailable',
-                    'Both the live silver scrape and the stored fallback are '
-                    'unavailable, so no silver product was repriced.',
-                    {'job': 'update_all_silver_product_prices'},
-                    pulse.make_idempotency_key(
-                        'silver-noprice', started_at[:13]),
+                    "job-failed",
+                    "Silver price unavailable",
+                    "Both the live silver scrape and the stored fallback are "
+                    "unavailable, so no silver product was repriced.",
+                    {"job": "update_all_silver_product_prices"},
+                    pulse.make_idempotency_key("silver-noprice", started_at[:13]),
                     env=self.env,
                 )
                 return {
-                    'success': True,
-                    'products_updated': 0,
-                    'base_price': 0.0,
-                    'message': msg,
+                    "success": True,
+                    "products_updated": 0,
+                    "base_price": 0.0,
+                    "message": msg,
                 }
 
             # S99 gram currency follows the same price (no-op when unchanged).
-            self.env['res.currency']._jewellery_sync_metal_rates(silver_999_egp=base_silver_price)
+            self.env["res.currency"]._jewellery_sync_metal_rates(silver_999_egp=base_silver_price)
 
-            silver_products = self.env['product.template'].search([
-                ('jewellery_type', '=', 'silver'),
-                ('silver_purity', '!=', False),
-                ('jewellery_weight_g', '>', 0),
-            ])
+            silver_products = self.env["product.template"].search(
+                [
+                    ("jewellery_type", "=", "silver"),
+                    ("silver_purity", "!=", False),
+                    ("jewellery_weight_g", ">", 0),
+                ]
+            )
 
             updated = 0
             skipped = 0
             batch_size = 100
             for i in range(0, len(silver_products), batch_size):
-                u, s = silver_products[i:i + batch_size].update_silver_prices(
-                    base_silver_price)
+                u, s = silver_products[i : i + batch_size].update_silver_prices(base_silver_price)
                 updated += u
                 skipped += s
 
             elapsed = time.perf_counter() - start
             summary = (
-                f'Silver price cron finished in {elapsed:.2f}s '
-                f'(started {started_at}) — base {base_silver_price}/g; '
-                f'{updated} updated, {skipped} unchanged '
-                f'(of {len(silver_products)}).'
+                f"Silver price cron finished in {elapsed:.2f}s "
+                f"(started {started_at}) — base {base_silver_price}/g; "
+                f"{updated} updated, {skipped} unchanged "
+                f"(of {len(silver_products)})."
             )
-            _logger.info('[silver-cron] %s', summary)
+            _logger.info("[silver-cron] %s", summary)
             if updated:
                 self._cron_log(summary)
 
             return {
-                'success': True,
-                'products_updated': updated,
-                'products_skipped': skipped,
-                'base_price': base_silver_price,
-                'message': summary,
+                "success": True,
+                "products_updated": updated,
+                "products_skipped": skipped,
+                "base_price": base_silver_price,
+                "message": summary,
             }
 
         except Exception as e:
             elapsed = time.perf_counter() - start
-            msg = (f'Silver price cron FAILED after {elapsed:.2f}s '
-                   f'(started {started_at}): {e}')
-            _logger.error('[silver-cron] %s', msg, exc_info=True)
+            msg = f"Silver price cron FAILED after {elapsed:.2f}s (started {started_at}): {e}"
+            _logger.error("[silver-cron] %s", msg, exc_info=True)
             try:
-                self._cron_log(msg, level='ERROR')
+                self._cron_log(msg, level="ERROR")
             except Exception:
                 pass
             pulse.notify_in_background(
-                'job-failed',
-                'Silver price update failed',
-                f'The silver cron failed after {elapsed:.1f}s. Silver prices '
-                f'are frozen at the last good value. {e}',
-                {'job': 'update_all_silver_product_prices', 'error': str(e)[:500]},
-                pulse.make_idempotency_key(
-                    'silver-cron-failed', started_at[:13], str(e)[:60]),
+                "job-failed",
+                "Silver price update failed",
+                f"The silver cron failed after {elapsed:.1f}s. Silver prices "
+                f"are frozen at the last good value. {e}",
+                {"job": "update_all_silver_product_prices", "error": str(e)[:500]},
+                pulse.make_idempotency_key("silver-cron-failed", started_at[:13], str(e)[:60]),
                 env=self.env,
             )
             return {
-                'success': False,
-                'products_updated': 0,
-                'base_price': None,
-                'message': f'Update failed: {str(e)}',
-                'error': str(e),
+                "success": False,
+                "products_updated": 0,
+                "base_price": None,
+                "message": f"Update failed: {str(e)}",
+                "error": str(e),
             }

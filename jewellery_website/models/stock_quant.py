@@ -10,17 +10,18 @@ transaction and the catalogue sync runs for just those right before commit, so a
 piece is unpublished in the same transaction that sold it. A failure there is
 logged and never blocks the sale; the 15-minute cron is the backstop.
 """
+
 import logging
 
 from odoo import api, models
 
 _logger = logging.getLogger(__name__)
 
-_KEY = 'jewellery_website.touched_templates'
+_KEY = "jewellery_website.touched_templates"
 
 
 class StockQuant(models.Model):
-    _inherit = 'stock.quant'
+    _inherit = "stock.quant"
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -30,12 +31,12 @@ class StockQuant(models.Model):
 
     def write(self, vals):
         res = super().write(vals)
-        if {'quantity', 'reserved_quantity', 'location_id', 'inventory_quantity_set'} & set(vals):
+        if {"quantity", "reserved_quantity", "location_id", "inventory_quantity_set"} & set(vals):
             self._jewellery_queue_website_sync()
         return res
 
     def _jewellery_queue_website_sync(self):
-        tmpl_ids = set(self.sudo().mapped('product_id.product_tmpl_id').ids)
+        tmpl_ids = set(self.sudo().mapped("product_id.product_tmpl_id").ids)
         if not tmpl_ids:
             return
         data = self.env.cr.precommit.data
@@ -50,9 +51,9 @@ class StockQuant(models.Model):
                     return
                 try:
                     with env.cr.savepoint():
-                        env['product.template'].sudo().cron_sync_website_catalog(template_ids=ids)
+                        env["product.template"].sudo().cron_sync_website_catalog(template_ids=ids)
                 except Exception:  # noqa: BLE001 - the 15-minute cron retries
-                    _logger.exception('[website-catalog] immediate sync failed for %s', sorted(ids))
+                    _logger.exception("[website-catalog] immediate sync failed for %s", sorted(ids))
 
             self.env.cr.precommit.add(flush)
         pending.update(tmpl_ids)

@@ -38,18 +38,18 @@ import requests
 _logger = logging.getLogger(__name__)
 
 # === FILL THESE IN (only if you are not using env vars or ir.config_parameter) ===
-REVENAX_PULSE_SERVICE_NAME = ''   # e.g. "Marjaan" — ask Revenax
-REVENAX_PULSE_API_KEY = ''        # shaped pulse_<prefix>.<secret> — ask Revenax
+REVENAX_PULSE_SERVICE_NAME = ""  # e.g. "Marjaan" — ask Revenax
+REVENAX_PULSE_API_KEY = ""  # shaped pulse_<prefix>.<secret> — ask Revenax
 # ================================================================================
 
-PULSE_ENDPOINT = 'https://pulse.revenax.com/notify'
+PULSE_ENDPOINT = "https://pulse.revenax.com/notify"
 TIMEOUT_SECONDS = 5
-MAX_ATTEMPTS = 3                  # the first try plus two retries
+MAX_ATTEMPTS = 3  # the first try plus two retries
 BACKOFF_SECONDS = (0.25, 0.5)
-MAX_RETRY_AFTER = 30              # never sleep longer than this on a 429
+MAX_RETRY_AFTER = 30  # never sleep longer than this on a 429
 
-PARAM_SERVICE_NAME = 'jewellery_evaluator.revenax_pulse_service_name'
-PARAM_API_KEY = 'jewellery_evaluator.revenax_pulse_api_key'
+PARAM_SERVICE_NAME = "jewellery_evaluator.revenax_pulse_service_name"
+PARAM_API_KEY = "jewellery_evaluator.revenax_pulse_api_key"
 
 # Warn once per missing-credential process, not once per event — the crons fire
 # every minute and would otherwise bury the log.
@@ -59,10 +59,10 @@ _warn_lock = threading.Lock()
 
 def _from_env(*names):
     for name in names:
-        value = (os.environ.get(name) or '').strip()
+        value = (os.environ.get(name) or "").strip()
         if value:
             return value
-    return ''
+    return ""
 
 
 def _credentials(env=None, credentials=None):
@@ -73,14 +73,14 @@ def _credentials(env=None, credentials=None):
     """
     if credentials and credentials[0] and credentials[1]:
         return credentials[0], credentials[1]
-    service = _from_env('REVENAX_PULSE_SERVICE_NAME', 'revenax_pulse_service_name')
-    key = _from_env('REVENAX_PULSE_API_KEY', 'revenax_pulse_api_key')
+    service = _from_env("REVENAX_PULSE_SERVICE_NAME", "revenax_pulse_service_name")
+    key = _from_env("REVENAX_PULSE_API_KEY", "revenax_pulse_api_key")
 
     if (not service or not key) and env is not None:
         try:
-            icp = env['ir.config_parameter'].sudo()
-            service = service or (icp.get_param(PARAM_SERVICE_NAME) or '').strip()
-            key = key or (icp.get_param(PARAM_API_KEY) or '').strip()
+            icp = env["ir.config_parameter"].sudo()
+            service = service or (icp.get_param(PARAM_SERVICE_NAME) or "").strip()
+            key = key or (icp.get_param(PARAM_API_KEY) or "").strip()
         except Exception:
             # A missing/!closed cursor must not turn into a caller-visible error.
             pass
@@ -96,12 +96,10 @@ def _warn_missing_once(service, key):
         _warned_missing = True
     missing = []
     if not service:
-        missing.append('REVENAX_PULSE_SERVICE_NAME')
+        missing.append("REVENAX_PULSE_SERVICE_NAME")
     if not key:
-        missing.append('REVENAX_PULSE_API_KEY')
-    _logger.warning(
-        '[pulse] %s not set; notifications disabled', ' and '.join(missing)
-    )
+        missing.append("REVENAX_PULSE_API_KEY")
+    _logger.warning("[pulse] %s not set; notifications disabled", " and ".join(missing))
 
 
 def make_idempotency_key(*parts):
@@ -110,24 +108,23 @@ def make_idempotency_key(*parts):
     Never random: a fresh value per attempt would let the same event through
     twice. Long keys are hashed to keep the header small.
     """
-    raw = ':'.join(str(p) for p in parts if p not in (None, ''))
+    raw = ":".join(str(p) for p in parts if p not in (None, ""))
     if len(raw) <= 128:
         return raw
-    return 'sha256:' + hashlib.sha256(raw.encode('utf-8')).hexdigest()
+    return "sha256:" + hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def _clean(topic, title, body, data):
     """Trim to the documented limits so we never earn a 400 for length."""
-    topic = (topic or '').strip().lower()[:64]
-    title = (title or '').strip()[:200]
-    body = (body or '').strip()[:2000]
+    topic = (topic or "").strip().lower()[:64]
+    title = (title or "").strip()[:200]
+    body = (body or "").strip()[:2000]
     if not isinstance(data, dict):
         data = {}
     return topic, title, body, data
 
 
-def notify(topic, title, body, data=None, idempotency_key=None, env=None,
-           credentials=None):
+def notify(topic, title, body, data=None, idempotency_key=None, env=None, credentials=None):
     """Send one notification. Never raises.
 
     Returns ``{'ok': True, ...}`` or ``{'ok': False, 'code': ..., 'error': ...}``.
@@ -137,26 +134,24 @@ def notify(topic, title, body, data=None, idempotency_key=None, env=None,
         service, key = _credentials(env, credentials)
         if not service or not key:
             _warn_missing_once(service, key)
-            return {'ok': False, 'code': 'not_configured'}
+            return {"ok": False, "code": "not_configured"}
 
         topic, title, body, data = _clean(topic, title, body, data)
         if not topic or not title or not body:
-            _logger.warning(
-                '[pulse] refusing to send an incomplete notification (topic=%r)', topic
-            )
-            return {'ok': False, 'code': 'invalid_request'}
+            _logger.warning("[pulse] refusing to send an incomplete notification (topic=%r)", topic)
+            return {"ok": False, "code": "invalid_request"}
 
         headers = {
-            'X-Service-Name': service,
-            'X-API-Key': key,
-            'Content-Type': 'application/json',
+            "X-Service-Name": service,
+            "X-API-Key": key,
+            "Content-Type": "application/json",
         }
         if idempotency_key:
-            headers['Idempotency-Key'] = str(idempotency_key)[:200]
+            headers["Idempotency-Key"] = str(idempotency_key)[:200]
 
-        payload = {'topic': topic, 'title': title, 'body': body}
+        payload = {"topic": topic, "title": title, "body": body}
         if data:
-            payload['data'] = data
+            payload["data"] = data
 
         for attempt in range(MAX_ATTEMPTS):
             try:
@@ -172,7 +167,7 @@ def notify(topic, title, body, data=None, idempotency_key=None, env=None,
                     time.sleep(BACKOFF_SECONDS[attempt])
                     continue
                 _logger.warning('[pulse] could not notify "%s": %s', topic, exc)
-                return {'ok': False, 'code': 'network_error', 'error': str(exc)}
+                return {"ok": False, "code": "network_error", "error": str(exc)}
 
             status = response.status_code
 
@@ -182,18 +177,16 @@ def notify(topic, title, body, data=None, idempotency_key=None, env=None,
                     info = response.json() or {}
                 except ValueError:
                     pass
-                delivery = info.get('delivery') or {}
-                recipients = delivery.get('recipients')
+                delivery = info.get("delivery") or {}
+                recipients = delivery.get("recipients")
                 if recipients == 0:
                     # Success. Nobody has subscribed to this topic yet.
-                    _logger.info(
-                        '[pulse] "%s" sent, 0 recipients (nobody subscribed yet)', topic
-                    )
+                    _logger.info('[pulse] "%s" sent, 0 recipients (nobody subscribed yet)', topic)
                 return {
-                    'ok': True,
-                    'status': status,
-                    'idempotent': bool(info.get('idempotent')),
-                    'recipients': recipients,
+                    "ok": True,
+                    "status": status,
+                    "idempotent": bool(info.get("idempotent")),
+                    "recipients": recipients,
                 }
 
             code = _error_code(response)
@@ -207,35 +200,36 @@ def notify(topic, title, body, data=None, idempotency_key=None, env=None,
 
             # 4xx other than 429 fails identically on a second attempt.
             _logger.warning('[pulse] could not notify "%s": %s', topic, code)
-            return {'ok': False, 'code': code, 'status': status}
+            return {"ok": False, "code": code, "status": status}
 
-        return {'ok': False, 'code': 'exhausted'}
+        return {"ok": False, "code": "exhausted"}
     except Exception as exc:
         # Belt and braces: this function is called from sale and cron paths and
         # must not be able to raise, whatever happens above.
         _logger.warning('[pulse] unexpected failure notifying "%s": %s', topic, exc)
-        return {'ok': False, 'code': 'unexpected', 'error': str(exc)}
+        return {"ok": False, "code": "unexpected", "error": str(exc)}
 
 
 def _error_code(response):
     try:
-        return ((response.json() or {}).get('error') or {}).get('code') or (
-            f'http_{response.status_code}'
+        return ((response.json() or {}).get("error") or {}).get("code") or (
+            f"http_{response.status_code}"
         )
     except ValueError:
-        return f'http_{response.status_code}'
+        return f"http_{response.status_code}"
 
 
 def _retry_after(response, default):
     try:
-        value = float(response.headers.get('Retry-After', '') or default)
+        value = float(response.headers.get("Retry-After", "") or default)
     except (TypeError, ValueError):
         return default
     return max(0.0, min(value, MAX_RETRY_AFTER))
 
 
-def notify_in_background(topic, title, body, data=None, idempotency_key=None,
-                         env=None, credentials=None):
+def notify_in_background(
+    topic, title, body, data=None, idempotency_key=None, env=None, credentials=None
+):
     """Fire-and-forget ``notify`` on a daemon thread. Never raises.
 
     Credentials are resolved HERE, on the calling thread, and handed to the
@@ -251,9 +245,9 @@ def notify_in_background(topic, title, body, data=None, idempotency_key=None,
         threading.Thread(
             target=notify,
             args=(topic, title, body, data, idempotency_key),
-            kwargs={'credentials': credentials},
+            kwargs={"credentials": credentials},
             daemon=True,
-            name='revenax-pulse',
+            name="revenax-pulse",
         ).start()
     except Exception as exc:
         _logger.warning('[pulse] could not queue notification "%s": %s', topic, exc)

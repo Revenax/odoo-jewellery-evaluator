@@ -7,4 +7,4 @@ from . import controllers, models
 
 def post_init_hook(env):
     """Build the category tree and publish the catalogue straight away."""
-    env['product.template'].cron_sync_website_catalog()
+    env["product.template"].cron_sync_website_catalog()

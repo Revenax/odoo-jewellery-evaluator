@@ -11,16 +11,14 @@ try:
 except ImportError:
     import importlib.util
 
-    _project_root = os.path.join(os.path.dirname(__file__), '..')
+    _project_root = os.path.join(os.path.dirname(__file__), "..")
     sys.path.insert(0, os.path.abspath(_project_root))
 
-    _utils_path = os.path.join(os.path.dirname(
-        __file__), "..", "jewellery_evaluator", "utils.py")
+    _utils_path = os.path.join(os.path.dirname(__file__), "..", "jewellery_evaluator", "utils.py")
     _utils_path = os.path.abspath(_utils_path)
 
     if not os.path.exists(_utils_path):
-        raise FileNotFoundError(
-            f"utils.py not found at {_utils_path}") from None
+        raise FileNotFoundError(f"utils.py not found at {_utils_path}") from None
 
     spec = importlib.util.spec_from_file_location("utils", _utils_path)
     utils = importlib.util.module_from_spec(spec)

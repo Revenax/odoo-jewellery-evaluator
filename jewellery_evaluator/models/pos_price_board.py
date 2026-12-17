@@ -16,11 +16,11 @@ from ..utils import gold_price_for_purity, price_board
 
 
 class PosSessionPriceBoard(models.Model):
-    _inherit = 'pos.session'
+    _inherit = "pos.session"
 
     @api.model
     def get_jewellery_price_board(self):
-        icp = self.env['ir.config_parameter'].sudo()
+        icp = self.env["ir.config_parameter"].sudo()
 
         def num(key):
             try:
@@ -28,17 +28,19 @@ class PosSessionPriceBoard(models.Model):
             except (TypeError, ValueError):
                 return 0.0
 
-        base_21k = num('jewellery_evaluator.fallback_price')
-        usd = num('jewellery_evaluator.diamond_exchange_rate_usd') or num('jewellery_evaluator.feed_usd_egp')
+        base_21k = num("jewellery_evaluator.fallback_price")
+        usd = num("jewellery_evaluator.diamond_exchange_rate_usd") or num(
+            "jewellery_evaluator.feed_usd_egp"
+        )
         sell = {
-            'gold_24k': gold_price_for_purity(base_21k, '24K'),
-            'gold_21k': gold_price_for_purity(base_21k, '21K'),
-            'gold_18k': gold_price_for_purity(base_21k, '18K'),
-            'silver_999': num('jewellery_evaluator.silver_fallback_price'),
-            'usd_egp': usd,
+            "gold_24k": gold_price_for_purity(base_21k, "24K"),
+            "gold_21k": gold_price_for_purity(base_21k, "21K"),
+            "gold_18k": gold_price_for_purity(base_21k, "18K"),
+            "silver_999": num("jewellery_evaluator.silver_fallback_price"),
+            "usd_egp": usd,
         }
         snapshot = None
-        url = self.env['gold.price.service']._price_feed_url()
+        url = self.env["gold.price.service"]._price_feed_url()
         if url:
             try:
                 snapshot = requests.get(url, timeout=3).json()
@@ -51,9 +53,10 @@ class PosSessionPriceBoard(models.Model):
         """Lightweight 21K gold price lookup for the 10-second POS auto-reload poller."""
         try:
             return float(
-                self.env['ir.config_parameter'].sudo().get_param(
-                    'jewellery_evaluator.fallback_price'
-                ) or 0
+                self.env["ir.config_parameter"]
+                .sudo()
+                .get_param("jewellery_evaluator.fallback_price")
+                or 0
             )
         except (TypeError, ValueError):
             return 0.0

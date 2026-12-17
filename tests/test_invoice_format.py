@@ -65,9 +65,7 @@ class TestDiamondNote:
     def test_the_shape_from_the_real_invoice(self):
         # DBL8-0001 on prod: 17 round stones, 0.017059 ct each, 0.29 ct total.
         assert (
-            format_diamond_note(
-                [{"carat": 0.017059, "quantity": 17, "shape": "Round"}]
-            )
+            format_diamond_note([{"carat": 0.017059, "quantity": 17, "shape": "Round"}])
             == "17 DR 0.29CT"
         )
 
@@ -80,17 +78,23 @@ class TestDiamondNote:
 
     def test_single_stone(self):
         assert (
-            format_diamond_note([{"carat": 1.01, "quantity": 1, "shape": "Round"}])
-            == "1 DR 1.01CT"
+            format_diamond_note([{"carat": 1.01, "quantity": 1, "shape": "Round"}]) == "1 DR 1.01CT"
         )
 
     def test_every_shape_has_a_letter(self):
         codes = {
-            "Round": "R", "Oval": "O", "Marquise": "M", "Pear": "P",
-            "Heart": "H", "Emerald": "E", "Cushion": "C", "Triangle": "T",
+            "Round": "R",
+            "Oval": "O",
+            "Marquise": "M",
+            "Pear": "P",
+            "Heart": "H",
+            "Emerald": "E",
+            "Cushion": "C",
+            "Triangle": "T",
             "Baguette": "B",
             # Two letters ONLY where one would be ambiguous.
-            "Princess": "PR", "Radiant": "RA",
+            "Princess": "PR",
+            "Radiant": "RA",
         }
         for shape, code in codes.items():
             assert (
@@ -102,9 +106,7 @@ class TestDiamondNote:
         # Both are in live data (25 and 3 stones); a bare "P" for each would
         # make the invoice ambiguous.
         pear = format_diamond_note([{"carat": 1, "quantity": 2, "shape": "Pear"}])
-        princess = format_diamond_note(
-            [{"carat": 1, "quantity": 2, "shape": "Princess"}]
-        )
+        princess = format_diamond_note([{"carat": 1, "quantity": 2, "shape": "Princess"}])
         assert pear != princess
         assert pear == "2 DP 2CT"
         assert princess == "2 DPR 2CT"
@@ -129,8 +131,7 @@ class TestDiamondNote:
         # Never lose the stone off the invoice just because the shape is unset.
         assert format_diamond_note([{"carat": 0.5, "quantity": 2}]) == "2 D 1CT"
         assert (
-            format_diamond_note([{"carat": 0.5, "quantity": 2, "shape": "Trilliant"}])
-            == "2 D 1CT"
+            format_diamond_note([{"carat": 0.5, "quantity": 2, "shape": "Trilliant"}]) == "2 D 1CT"
         )
 
     def test_no_stones_is_empty(self):

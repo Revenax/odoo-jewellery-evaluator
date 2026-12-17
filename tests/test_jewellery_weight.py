@@ -16,11 +16,11 @@ try:
     )
 except ImportError:
     import importlib.util
-    _project_root = os.path.join(os.path.dirname(__file__), '..')
+
+    _project_root = os.path.join(os.path.dirname(__file__), "..")
     sys.path.insert(0, os.path.abspath(_project_root))
     _utils_path = os.path.abspath(
-        os.path.join(os.path.dirname(__file__), "..",
-                     "jewellery_evaluator", "utils.py")
+        os.path.join(os.path.dirname(__file__), "..", "jewellery_evaluator", "utils.py")
     )
     spec = importlib.util.spec_from_file_location("utils", _utils_path)
     utils = importlib.util.module_from_spec(spec)
@@ -31,6 +31,7 @@ except ImportError:
 
 
 # --- compute_diamond_weight_g -------------------------------------------------
+
 
 def test_diamond_weight_empty():
     assert compute_diamond_weight_g([]) == 0.0
@@ -58,6 +59,7 @@ def test_diamond_weight_rounds_to_3dp():
 
 # --- compute_weight_reading_g -------------------------------------------------
 
+
 def test_weight_reading_adds_ticket():
     assert compute_weight_reading_g(5.0, 0.06) == 5.06
 
@@ -68,25 +70,26 @@ def test_weight_reading_zero_gross():
 
 # --- compute_sku_prefix -------------------------------------------------------
 
+
 def test_sku_prefix_basic():
-    assert compute_sku_prefix('RING-18K-001') == 'RING'
+    assert compute_sku_prefix("RING-18K-001") == "RING"
 
 
 def test_sku_prefix_single_dash():
-    assert compute_sku_prefix('NECK-A') == 'NECK'
+    assert compute_sku_prefix("NECK-A") == "NECK"
 
 
 def test_sku_prefix_no_dash():
-    assert compute_sku_prefix('PLAIN') == 'PLAIN'
+    assert compute_sku_prefix("PLAIN") == "PLAIN"
 
 
 def test_sku_prefix_leading_dash():
-    assert compute_sku_prefix('-X') == ''
+    assert compute_sku_prefix("-X") == ""
 
 
 def test_sku_prefix_empty():
-    assert compute_sku_prefix('') == ''
+    assert compute_sku_prefix("") == ""
 
 
 def test_sku_prefix_none():
-    assert compute_sku_prefix(None) == ''
+    assert compute_sku_prefix(None) == ""

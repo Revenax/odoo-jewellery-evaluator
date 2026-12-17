@@ -23,12 +23,12 @@ from ..utils import (  # noqa: E402
 _logger = logging.getLogger(__name__)
 
 # Purities shown on the dashboard, best first.
-_DASHBOARD_PURITIES = ('24K', '21K', '18K')
+_DASHBOARD_PURITIES = ("24K", "21K", "18K")
 
 
 class GoldPriceService(models.Model):
-    _name = 'gold.price.service'
-    _description = 'Gold Price Service'
+    _name = "gold.price.service"
+    _description = "Gold Price Service"
 
     @api.model
     def dashboard_data(self):
@@ -40,28 +40,32 @@ class GoldPriceService(models.Model):
         NOT "last checked". The UI labels it "Price last changed" so a quiet
         market does not read as a dead feed.
         """
-        param = self.env['ir.config_parameter'].sudo().search(
-            [('key', '=', 'jewellery_evaluator.fallback_price')], limit=1)
+        param = (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .search([("key", "=", "jewellery_evaluator.fallback_price")], limit=1)
+        )
         try:
             base_21k = float(param.value or 0.0)
         except (TypeError, ValueError):
             base_21k = 0.0
 
         return {
-            'prices': [
-                {'purity': p, 'price': gold_price_for_purity(base_21k, p)}
+            "prices": [
+                {"purity": p, "price": gold_price_for_purity(base_21k, p)}
                 for p in _DASHBOARD_PURITIES
             ],
-            'currency': self.env.company.currency_id.name or 'EGP',
+            "currency": self.env.company.currency_id.name or "EGP",
             # Naive UTC string; the web client renders it in the user's timezone.
-            'changed_at': (
+            "changed_at": (
                 fields.Datetime.to_string(param.write_date) if param.write_date else False
             ),
-            'configured': base_21k > 0,
+            "configured": base_21k > 0,
             # The Rap editor action is manager-gated, so a non-manager must not
             # be shown the button that opens it.
-            'is_manager': self.env.user.has_group(
-                'jewellery_evaluator.group_jewellery_evaluator_manager'),
+            "is_manager": self.env.user.has_group(
+                "jewellery_evaluator.group_jewellery_evaluator_manager"
+            ),
         }
 
     def get_current_gold_price(self):
@@ -100,50 +104,48 @@ class GoldPriceService(models.Model):
         if feed_url:
             return self._accept_gold_price(self._gold_price_from_feed(feed_url))
 
-        api_endpoint = self.env['ir.config_parameter'].sudo().get_param(
-            'jewellery_evaluator.gold_api_endpoint',
-            ''
+        api_endpoint = (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param("jewellery_evaluator.gold_api_endpoint", "")
         )
-        regex_formula = self.env['ir.config_parameter'].sudo().get_param(
-            'jewellery_evaluator.gold_21k_regex_formula',
-            ''
+        regex_formula = (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param("jewellery_evaluator.gold_21k_regex_formula", "")
         )
 
         if not api_endpoint or not api_endpoint.strip():
             raise ValueError(
-                'Gold API endpoint is not configured. '
+                "Gold API endpoint is not configured. "
                 'Please set the "jewellery_evaluator.gold_api_endpoint" system parameter in '
-                'Settings → Technical → Parameters → System Parameters'
+                "Settings → Technical → Parameters → System Parameters"
             )
 
         if not regex_formula or not regex_formula.strip():
             raise ValueError(
-                'Gold 21K regex formula is not configured. '
+                "Gold 21K regex formula is not configured. "
                 'Please set the "jewellery_evaluator.gold_21k_regex_formula" system parameter in '
-                'Settings → Technical → Parameters → System Parameters'
+                "Settings → Technical → Parameters → System Parameters"
             )
 
         # Validate endpoint is a valid URL format
-        has_http = api_endpoint.startswith('http://')
-        has_https = api_endpoint.startswith('https://')
+        has_http = api_endpoint.startswith("http://")
+        has_https = api_endpoint.startswith("https://")
         if not (has_http or has_https):
             raise ValueError(
-                'Gold API endpoint must be a valid HTTP/HTTPS URL. '
-                f'Current value: {api_endpoint[:50]}...'
+                "Gold API endpoint must be a valid HTTP/HTTPS URL. "
+                f"Current value: {api_endpoint[:50]}..."
             )
 
         timeout = 10
         headers = {
-            'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-            'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36',
+            "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
         }
 
         try:
-            response = requests.get(
-                api_endpoint,
-                headers=headers,
-                timeout=timeout
-            )
+            response = requests.get(api_endpoint, headers=headers, timeout=timeout)
             response.raise_for_status()
 
             text = response.text
@@ -152,43 +154,46 @@ class GoldPriceService(models.Model):
             return self._accept_gold_price(price)
 
         except requests.exceptions.Timeout as e:
-            _logger.error('API request timed out after %d seconds', timeout)
-            self._pulse_vendor_down(f'timed out after {timeout}s')
+            _logger.error("API request timed out after %d seconds", timeout)
+            self._pulse_vendor_down(f"timed out after {timeout}s")
             raise ValueError(
-                'Gold API request timed out. Please check network connectivity.') from e
+                "Gold API request timed out. Please check network connectivity."
+            ) from e
         except requests.exceptions.ConnectionError as e:
-            _logger.error('Failed to connect to gold API endpoint')
-            self._pulse_vendor_down('connection refused/unreachable')
+            _logger.error("Failed to connect to gold API endpoint")
+            self._pulse_vendor_down("connection refused/unreachable")
             raise ValueError(
-                'Failed to connect to gold API. Please check endpoint configuration.') from e
+                "Failed to connect to gold API. Please check endpoint configuration."
+            ) from e
         except requests.exceptions.HTTPError as e:
-            status = e.response.status_code if e.response is not None else '?'
-            _logger.error('API returned HTTP error: %s', status)
-            self._pulse_vendor_down(f'HTTP {status}')
-            raise ValueError(
-                f'Gold API returned error status {status}') from e
+            status = e.response.status_code if e.response is not None else "?"
+            _logger.error("API returned HTTP error: %s", status)
+            self._pulse_vendor_down(f"HTTP {status}")
+            raise ValueError(f"Gold API returned error status {status}") from e
         except requests.exceptions.RequestException as e:
-            _logger.error('API request failed: %s', type(e).__name__)
+            _logger.error("API request failed: %s", type(e).__name__)
             raise ValueError(
-                'Gold API request failed. Please check configuration and network.') from e
+                "Gold API request failed. Please check configuration and network."
+            ) from e
         except ValueError as e:
-            _logger.error('Invalid API response or regex: %s', str(e))
+            _logger.error("Invalid API response or regex: %s", str(e))
             raise
         except (KeyError, AttributeError) as e:
-            _logger.error(
-                'Unexpected error parsing API response: %s', type(e).__name__)
-            raise ValueError(
-                'Unexpected error while parsing gold API response.') from e
-
+            _logger.error("Unexpected error parsing API response: %s", type(e).__name__)
+            raise ValueError("Unexpected error while parsing gold API response.") from e
 
     # === LOCAL PRICE FEED (price_feed/edahab_feed.py, 127.0.0.1:8075) === #
 
     def _price_feed_url(self):
         """The local feed URL, or '' when switched off (parameter set to "off"),
         in which case the legacy website + regex scrape below is used."""
-        url = (self.env['ir.config_parameter'].sudo().get_param(
-            'jewellery_evaluator.price_feed_url', DEFAULT_PRICE_FEED_URL) or '').strip()
-        return '' if url.lower() in ('', 'off', 'false', '0') else url
+        url = (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param("jewellery_evaluator.price_feed_url", DEFAULT_PRICE_FEED_URL)
+            or ""
+        ).strip()
+        return "" if url.lower() in ("", "off", "false", "0") else url
 
     def _read_price_feed(self, feed_url):
         try:
@@ -196,49 +201,53 @@ class GoldPriceService(models.Model):
             response.raise_for_status()
             return response.json()
         except (requests.exceptions.RequestException, ValueError) as e:
-            self._pulse_vendor_down(f'local price feed: {type(e).__name__}')
-            raise ValueError(f'Local price feed unavailable ({type(e).__name__}).') from e
+            self._pulse_vendor_down(f"local price feed: {type(e).__name__}")
+            raise ValueError(f"Local price feed unavailable ({type(e).__name__}).") from e
 
     def _gold_price_from_feed(self, feed_url):
         """21K selling price from the feed; also records the live USD/EGP and,
         only when jewellery_evaluator.diamond_rate_from_feed is on, makes it the
         diamond exchange rate (it reprices every diamond piece)."""
-        icp = self.env['ir.config_parameter'].sudo()
+        icp = self.env["ir.config_parameter"].sudo()
         snapshot = self._read_price_feed(feed_url)
-        side = icp.get_param('jewellery_evaluator.price_feed_side', 'ask')
-        price = price_from_feed(snapshot, 'gold_21k', side=side)
+        side = icp.get_param("jewellery_evaluator.price_feed_side", "ask")
+        price = price_from_feed(snapshot, "gold_21k", side=side)
         try:
-            usd = price_from_feed(snapshot, 'usd_egp')
+            usd = price_from_feed(snapshot, "usd_egp")
         except ValueError:
             usd = None
         if usd:
             try:
-                markup = float(icp.get_param('jewellery_evaluator.usd_markup_pct', '0.02'))
+                markup = float(icp.get_param("jewellery_evaluator.usd_markup_pct", "0.02"))
             except (TypeError, ValueError):
                 markup = 0.02
             usd = apply_usd_markup(usd, markup)
-            last_usd = float(icp.get_param('jewellery_evaluator.feed_usd_egp') or 0)
+            last_usd = float(icp.get_param("jewellery_evaluator.feed_usd_egp") or 0)
             try:
-                max_jump = float(icp.get_param('jewellery_evaluator.usd_rate_max_jump_pct', '0.10'))
+                max_jump = float(icp.get_param("jewellery_evaluator.usd_rate_max_jump_pct", "0.10"))
             except (TypeError, ValueError):
                 max_jump = 0.10
             if not usd_rate_is_plausible(usd, last_usd, max_jump):
                 # Diamonds stay at the last good rate until a human looks.
-                _logger.warning('[gold-cron] rejected USD/EGP %s: more than %.0f%% off %s',
-                                usd, max_jump * 100, last_usd)
+                _logger.warning(
+                    "[gold-cron] rejected USD/EGP %s: more than %.0f%% off %s",
+                    usd,
+                    max_jump * 100,
+                    last_usd,
+                )
                 pulse.notify_in_background(
-                    'price-guard-tripped',
-                    'USD rate rejected as implausible',
-                    f'Fetched USD/EGP {usd} vs last good {last_usd} (max {max_jump * 100:.0f}% '
-                    f'move). Kept the old rate for diamonds and stone costs.',
-                    {'fetched': usd, 'lastGood': last_usd, 'maxJumpPct': round(max_jump * 100, 1)},
-                    pulse.make_idempotency_key('usd-guard', round(usd, 4), round(last_usd, 4)),
+                    "price-guard-tripped",
+                    "USD rate rejected as implausible",
+                    f"Fetched USD/EGP {usd} vs last good {last_usd} (max {max_jump * 100:.0f}% "
+                    f"move). Kept the old rate for diamonds and stone costs.",
+                    {"fetched": usd, "lastGood": last_usd, "maxJumpPct": round(max_jump * 100, 1)},
+                    pulse.make_idempotency_key("usd-guard", round(usd, 4), round(last_usd, 4)),
                     env=self.env,
                 )
                 return price
-            icp.set_param('jewellery_evaluator.feed_usd_egp', str(usd))
-            if str2bool(icp.get_param('jewellery_evaluator.diamond_rate_from_feed', 'False')):
-                icp.set_param('jewellery_evaluator.diamond_exchange_rate_usd', str(usd))
+            icp.set_param("jewellery_evaluator.feed_usd_egp", str(usd))
+            if str2bool(icp.get_param("jewellery_evaluator.diamond_rate_from_feed", "False")):
+                icp.set_param("jewellery_evaluator.diamond_exchange_rate_usd", str(usd))
         return price
 
     def _accept_gold_price(self, price):
@@ -260,32 +269,31 @@ class GoldPriceService(models.Model):
                 # matching the wrong number. Prices are safe (we keep the
                 # old value) but they are FROZEN until a human looks.
                 pulse.notify_in_background(
-                    'price-guard-tripped',
-                    'Gold price rejected as implausible',
-                    f'Fetched {price:.2f} EGP/g — a {jump * 100:.0f}% jump '
-                    f'from {last_good:.2f} (max {max_jump * 100:.0f}%). '
-                    f'Kept the old price; the feed may have changed shape.',
+                    "price-guard-tripped",
+                    "Gold price rejected as implausible",
+                    f"Fetched {price:.2f} EGP/g — a {jump * 100:.0f}% jump "
+                    f"from {last_good:.2f} (max {max_jump * 100:.0f}%). "
+                    f"Kept the old price; the feed may have changed shape.",
                     {
-                        'fetched': price, 'lastGood': last_good,
-                        'jumpPct': round(jump * 100, 1),
-                        'maxJumpPct': round(max_jump * 100, 1),
+                        "fetched": price,
+                        "lastGood": last_good,
+                        "jumpPct": round(jump * 100, 1),
+                        "maxJumpPct": round(max_jump * 100, 1),
                     },
-                    pulse.make_idempotency_key(
-                        'gold-guard', round(price, 2), round(last_good, 2)),
+                    pulse.make_idempotency_key("gold-guard", round(price, 2), round(last_good, 2)),
                     env=self.env,
                 )
                 raise ValueError(
-                    f'Rejected implausible gold price {price:.2f}: '
-                    f'{jump * 100:.0f}% jump from last good {last_good:.2f} '
-                    f'(max {max_jump * 100:.0f}%). Kept previous price.'
+                    f"Rejected implausible gold price {price:.2f}: "
+                    f"{jump * 100:.0f}% jump from last good {last_good:.2f} "
+                    f"(max {max_jump * 100:.0f}%). Kept previous price."
                 )
 
-        self.env['ir.config_parameter'].sudo().set_param(
-            'jewellery_evaluator.fallback_price',
+        self.env["ir.config_parameter"].sudo().set_param(
+            "jewellery_evaluator.fallback_price",
             str(price),
         )
-        _logger.info(
-            'Gold price fetched: %s; fallback price updated', price)
+        _logger.info("Gold price fetched: %s; fallback price updated", price)
         return price
 
     def _pulse_vendor_down(self, reason):
@@ -295,13 +303,13 @@ class GoldPriceService(models.Model):
         a minute — the cron runs every minute.
         """
         pulse.notify_in_background(
-            'vendor-down',
-            'Gold price feed unreachable',
-            f'The gold API is not responding ({reason}). Prices are being '
-            f'served from the last cached value.',
-            {'vendor': 'gold-api', 'reason': reason},
+            "vendor-down",
+            "Gold price feed unreachable",
+            f"The gold API is not responding ({reason}). Prices are being "
+            f"served from the last cached value.",
+            {"vendor": "gold-api", "reason": reason},
             pulse.make_idempotency_key(
-                'gold-vendor-down',
+                "gold-vendor-down",
                 fields.Datetime.to_string(fields.Datetime.now())[:13],
             ),
             env=self.env,
@@ -319,32 +327,35 @@ class GoldPriceService(models.Model):
 
         :return: float - Cached gold price per gram, or 0.0 if unavailable.
         """
-        fallback_price_str = self.env['ir.config_parameter'].sudo().get_param(
-            'jewellery_evaluator.fallback_price',
-            '0'
+        fallback_price_str = (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param("jewellery_evaluator.fallback_price", "0")
         )
         try:
             fallback_price = float(fallback_price_str)
             if fallback_price <= 0:
                 _logger.error(
-                    'Gold price cache not configured (%s); gold pricing is '
-                    'disabled until the cron fetches a live price.',
-                    fallback_price_str
+                    "Gold price cache not configured (%s); gold pricing is "
+                    "disabled until the cron fetches a live price.",
+                    fallback_price_str,
                 )
                 return 0.0
             return fallback_price
         except (ValueError, TypeError):
             _logger.error(
-                'Invalid gold price cache format: %s; gold pricing disabled.',
-                fallback_price_str
+                "Invalid gold price cache format: %s; gold pricing disabled.", fallback_price_str
             )
             return 0.0
 
     def _last_good_gold_price(self):
         """Last known-good cached price (0.0 if never set), read WITHOUT the
         error logging of _get_fallback_price — used by the plausibility guard."""
-        raw = self.env['ir.config_parameter'].sudo().get_param(
-            'jewellery_evaluator.fallback_price', '0')
+        raw = (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param("jewellery_evaluator.fallback_price", "0")
+        )
         try:
             value = float(raw)
         except (ValueError, TypeError):
@@ -355,27 +366,32 @@ class GoldPriceService(models.Model):
         """Max allowed fractional jump between consecutive fetched gold prices
         (system parameter jewellery_evaluator.gold_price_max_jump_pct, default
         0.35 = 35%). 0 disables the guard."""
-        raw = self.env['ir.config_parameter'].sudo().get_param(
-            'jewellery_evaluator.gold_price_max_jump_pct', '0.35')
+        raw = (
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param("jewellery_evaluator.gold_price_max_jump_pct", "0.35")
+        )
         try:
             value = float(raw)
         except (ValueError, TypeError):
             return 0.35
         return value if value > 0 else 0.0
 
-    def _cron_log(self, message, level='INFO'):
+    def _cron_log(self, message, level="INFO"):
         """Write a UI-visible run entry to Settings > Technical > Logging so the
         gold cron's start/end is auditable without tailing the server log."""
-        self.env['ir.logging'].sudo().create({
-            'name': 'jewellery_evaluator.gold_price_cron',
-            'type': 'server',
-            'dbname': self.env.cr.dbname,
-            'level': level,
-            'message': message,
-            'path': self._name,
-            'func': 'update_all_gold_product_prices',
-            'line': '0',
-        })
+        self.env["ir.logging"].sudo().create(
+            {
+                "name": "jewellery_evaluator.gold_price_cron",
+                "type": "server",
+                "dbname": self.env.cr.dbname,
+                "level": level,
+                "message": message,
+                "path": self._name,
+                "func": "update_all_gold_product_prices",
+                "line": "0",
+            }
+        )
 
     @api.model
     def update_all_gold_product_prices(self):
@@ -393,15 +409,15 @@ class GoldPriceService(models.Model):
         """
         start = time.perf_counter()
         started_at = fields.Datetime.to_string(fields.Datetime.now())
-        _logger.info('[gold-cron] started at %s', started_at)
+        _logger.info("[gold-cron] started at %s", started_at)
 
         try:
-            icp = self.env['ir.config_parameter'].sudo()
+            icp = self.env["ir.config_parameter"].sudo()
 
             def _num(key, fallback=0.0):
                 raw = icp.get_param(key)
                 try:
-                    return float(raw) if raw not in (None, False, '') else float(fallback)
+                    return float(raw) if raw not in (None, False, "") else float(fallback)
                 except (TypeError, ValueError):
                     return float(fallback)
 
@@ -411,109 +427,111 @@ class GoldPriceService(models.Model):
             # markup) are manual settings the cron never changes, so we stash each
             # run's value in our own params and read them back next run to show the
             # before -> after when they move.
-            new_usd = _num('jewellery_evaluator.diamond_exchange_rate_usd')
-            new_fee_local = _num('jewellery_evaluator.markup_jewellery_local')
-            new_fee_foreign = _num('jewellery_evaluator.markup_jewellery_foreign')
-            past_gold = _num('jewellery_evaluator.fallback_price')
-            past_usd = _num('jewellery_evaluator.gold_cron_prev_usd', new_usd)
-            past_fee_local = _num(
-                'jewellery_evaluator.gold_cron_prev_fee_local', new_fee_local)
+            new_usd = _num("jewellery_evaluator.diamond_exchange_rate_usd")
+            new_fee_local = _num("jewellery_evaluator.markup_jewellery_local")
+            new_fee_foreign = _num("jewellery_evaluator.markup_jewellery_foreign")
+            past_gold = _num("jewellery_evaluator.fallback_price")
+            past_usd = _num("jewellery_evaluator.gold_cron_prev_usd", new_usd)
+            past_fee_local = _num("jewellery_evaluator.gold_cron_prev_fee_local", new_fee_local)
             past_fee_foreign = _num(
-                'jewellery_evaluator.gold_cron_prev_fee_foreign', new_fee_foreign)
+                "jewellery_evaluator.gold_cron_prev_fee_foreign", new_fee_foreign
+            )
 
             # The cron is the only path that fetches the live price; it also
             # refreshes the jewellery_evaluator.fallback_price cache used by the
             # @api.depends compute methods.
             base_gold_price = self._fetch_gold_price_from_api()
             # G24/G21/G18 gram currencies follow the same base (no-op when unchanged).
-            self.env['res.currency']._jewellery_sync_metal_rates(base_21k_egp=base_gold_price)
+            self.env["res.currency"]._jewellery_sync_metal_rates(base_21k_egp=base_gold_price)
 
-            gold_products = self.env['product.template'].search([
-                ('jewellery_type', 'in', [
-                 'gold_local', 'gold_foreign', 'gold_bars']),
-                ('gold_purity', '!=', False),
-                ('jewellery_weight_g', '>', 0),
-            ])
+            gold_products = self.env["product.template"].search(
+                [
+                    ("jewellery_type", "in", ["gold_local", "gold_foreign", "gold_bars"]),
+                    ("gold_purity", "!=", False),
+                    ("jewellery_weight_g", ">", 0),
+                ]
+            )
             # Diamonds share the same 21K base, so refresh them in the same run.
             # Center Stones (no gold) are included too so exchange-rate/Rap drift
             # keeps their list_price synced.
-            diamond_products = self.env['product.template'].search([
-                '|',
-                '&', '&',
-                ('jewellery_type', '=', 'diamond_jewellery'),
-                ('gold_purity', '!=', False),
-                ('jewellery_weight_g', '>', 0),
-                ('jewellery_type', '=', 'center_stone'),
-            ])
+            diamond_products = self.env["product.template"].search(
+                [
+                    "|",
+                    "&",
+                    "&",
+                    ("jewellery_type", "=", "diamond_jewellery"),
+                    ("gold_purity", "!=", False),
+                    ("jewellery_weight_g", ">", 0),
+                    ("jewellery_type", "=", "center_stone"),
+                ]
+            )
 
             updated = 0
             skipped = 0
             batch_size = 100
             for i in range(0, len(gold_products), batch_size):
-                u, s = gold_products[i:i + batch_size].update_gold_prices(
-                    base_gold_price)
+                u, s = gold_products[i : i + batch_size].update_gold_prices(base_gold_price)
                 updated += u
                 skipped += s
             for i in range(0, len(diamond_products), batch_size):
-                u, s = diamond_products[i:i + batch_size].update_diamond_jewellery_prices(
-                    base_gold_price)
+                u, s = diamond_products[i : i + batch_size].update_diamond_jewellery_prices(
+                    base_gold_price
+                )
                 updated += u
                 skipped += s
 
             # Remember this run's USD / making fees so the next run can show the move.
-            icp.set_param('jewellery_evaluator.gold_cron_prev_usd', new_usd)
-            icp.set_param('jewellery_evaluator.gold_cron_prev_fee_local', new_fee_local)
-            icp.set_param('jewellery_evaluator.gold_cron_prev_fee_foreign', new_fee_foreign)
+            icp.set_param("jewellery_evaluator.gold_cron_prev_usd", new_usd)
+            icp.set_param("jewellery_evaluator.gold_cron_prev_fee_local", new_fee_local)
+            icp.set_param("jewellery_evaluator.gold_cron_prev_fee_foreign", new_fee_foreign)
 
             elapsed = time.perf_counter() - start
             summary = (
-                f'Gold price cron finished in {elapsed:.2f}s (started {started_at}); '
-                f'{updated} updated, {skipped} unchanged '
-                f'(of {len(gold_products)} gold + {len(diamond_products)} diamond). '
-                f'Gold price {past_gold:g} -> {base_gold_price:g} EGP/g; '
-                f'USD {past_usd:g} -> {new_usd:g}; '
-                f'making fee (local/foreign) '
-                f'{past_fee_local:g}/{past_fee_foreign:g} -> '
-                f'{new_fee_local:g}/{new_fee_foreign:g} EGP/g.'
+                f"Gold price cron finished in {elapsed:.2f}s (started {started_at}); "
+                f"{updated} updated, {skipped} unchanged "
+                f"(of {len(gold_products)} gold + {len(diamond_products)} diamond). "
+                f"Gold price {past_gold:g} -> {base_gold_price:g} EGP/g; "
+                f"USD {past_usd:g} -> {new_usd:g}; "
+                f"making fee (local/foreign) "
+                f"{past_fee_local:g}/{past_fee_foreign:g} -> "
+                f"{new_fee_local:g}/{new_fee_foreign:g} EGP/g."
             )
-            _logger.info('[gold-cron] %s', summary)
+            _logger.info("[gold-cron] %s", summary)
             if updated:
                 self._cron_log(summary)
 
             return {
-                'success': True,
-                'products_updated': updated,
-                'products_skipped': skipped,
-                'base_price': base_gold_price,
-                'message': summary,
+                "success": True,
+                "products_updated": updated,
+                "products_skipped": skipped,
+                "base_price": base_gold_price,
+                "message": summary,
             }
 
         except Exception as e:
             elapsed = time.perf_counter() - start
-            msg = (f'Gold price cron FAILED after {elapsed:.2f}s '
-                   f'(started {started_at}): {e}')
-            _logger.error('[gold-cron] %s', msg, exc_info=True)
+            msg = f"Gold price cron FAILED after {elapsed:.2f}s (started {started_at}): {e}"
+            _logger.error("[gold-cron] %s", msg, exc_info=True)
             try:
-                self._cron_log(msg, level='ERROR')
+                self._cron_log(msg, level="ERROR")
             except Exception:
                 pass
             # Every price in the shop — and the POS floor — depends on this run.
             # Idempotency is keyed to the hour so a minute-by-minute outage
             # reports once an hour instead of sixty times.
             pulse.notify_in_background(
-                'job-failed',
-                'Gold price update failed',
-                f'The gold cron failed after {elapsed:.1f}s. Prices are frozen '
-                f'at the last good value. {e}',
-                {'job': 'update_all_gold_product_prices', 'error': str(e)[:500]},
-                pulse.make_idempotency_key(
-                    'gold-cron-failed', started_at[:13], str(e)[:60]),
+                "job-failed",
+                "Gold price update failed",
+                f"The gold cron failed after {elapsed:.1f}s. Prices are frozen "
+                f"at the last good value. {e}",
+                {"job": "update_all_gold_product_prices", "error": str(e)[:500]},
+                pulse.make_idempotency_key("gold-cron-failed", started_at[:13], str(e)[:60]),
                 env=self.env,
             )
             return {
-                'success': False,
-                'products_updated': 0,
-                'base_price': None,
-                'message': f'Update failed: {str(e)}',
-                'error': str(e),
+                "success": False,
+                "products_updated": 0,
+                "base_price": None,
+                "message": f"Update failed: {str(e)}",
+                "error": str(e),
             }

@@ -49,10 +49,12 @@ class TestIdempotencyKey:
         assert a == b == "pos.order:42:paid"
 
     def test_differs_per_event_and_per_kind(self):
-        assert pulse.make_idempotency_key("pos.order", 42, "paid") != \
-            pulse.make_idempotency_key("pos.order", 43, "paid")
-        assert pulse.make_idempotency_key("pos.order", 42, "paid") != \
-            pulse.make_idempotency_key("pos.order", 42, "refunded")
+        assert pulse.make_idempotency_key("pos.order", 42, "paid") != pulse.make_idempotency_key(
+            "pos.order", 43, "paid"
+        )
+        assert pulse.make_idempotency_key("pos.order", 42, "paid") != pulse.make_idempotency_key(
+            "pos.order", 42, "refunded"
+        )
 
     def test_skips_empty_parts(self):
         assert pulse.make_idempotency_key("a", None, "b", "") == "a:b"
@@ -96,9 +98,7 @@ class TestNeverRaises:
 
     def test_network_failure_is_swallowed(self, monkeypatch):
         monkeypatch.setattr(pulse, "BACKOFF_SECONDS", (0, 0))
-        result = pulse.notify(
-            "order-paid", "t", "b", credentials=("Marjaan", "pulse_x.y")
-        )
+        result = pulse.notify("order-paid", "t", "b", credentials=("Marjaan", "pulse_x.y"))
         assert result["ok"] is False
         assert result["code"] == "network_error"
 
@@ -162,10 +162,11 @@ class TestRetryPolicy:
         r = self._response(429, {"Retry-After": "3"})
         assert pulse._retry_after(r, 0.25) == 3.0
         # A hostile or silly value must not park a worker thread for an hour.
-        assert pulse._retry_after(self._response(429, {"Retry-After": "9999"}), 0.25) \
+        assert (
+            pulse._retry_after(self._response(429, {"Retry-After": "9999"}), 0.25)
             == pulse.MAX_RETRY_AFTER
-        assert pulse._retry_after(self._response(429, {"Retry-After": "junk"}), 0.25) \
-            == 0.25
+        )
+        assert pulse._retry_after(self._response(429, {"Retry-After": "junk"}), 0.25) == 0.25
 
     def test_error_code_comes_from_the_body_not_the_message(self):
         r = self._response(401, payload={"error": {"code": "unknown_sender"}})
@@ -185,9 +186,7 @@ class TestNonBlocking:
     variant.
     """
 
-    def test_background_returns_immediately_even_when_the_network_hangs(
-        self, monkeypatch
-    ):
+    def test_background_returns_immediately_even_when_the_network_hangs(self, monkeypatch):
         import threading
         import time as _time
 
@@ -196,16 +195,14 @@ class TestNonBlocking:
 
         def _hanging_post(*a, **kw):
             started.set()
-            release.wait(5)          # simulate an unreachable Pulse
+            release.wait(5)  # simulate an unreachable Pulse
             raise pulse.requests.RequestException("hung")
 
         monkeypatch.setattr(pulse.requests, "post", _hanging_post)
         monkeypatch.setattr(pulse, "BACKOFF_SECONDS", (0, 0))
 
         began = _time.monotonic()
-        pulse.notify_in_background(
-            "order-paid", "t", "b", credentials=("Marjaan", "pulse_x.y")
-        )
+        pulse.notify_in_background("order-paid", "t", "b", credentials=("Marjaan", "pulse_x.y"))
         elapsed = _time.monotonic() - began
 
         # The caller is free well before the request would have finished.
@@ -213,9 +210,7 @@ class TestNonBlocking:
         assert started.wait(2), "the worker thread never ran"
         release.set()
 
-    def test_the_worker_is_a_daemon_so_it_cannot_hold_the_process_open(
-        self, monkeypatch
-    ):
+    def test_the_worker_is_a_daemon_so_it_cannot_hold_the_process_open(self, monkeypatch):
         seen = {}
 
         class _Thread(pulse.threading.Thread):
@@ -225,9 +220,7 @@ class TestNonBlocking:
                 # Do not actually run; we only care how it was constructed.
 
         monkeypatch.setattr(pulse.threading, "Thread", _Thread)
-        pulse.notify_in_background(
-            "order-paid", "t", "b", credentials=("Marjaan", "pulse_x.y")
-        )
+        pulse.notify_in_background("order-paid", "t", "b", credentials=("Marjaan", "pulse_x.y"))
         assert seen.get("daemon") is True
         assert seen.get("name") == "revenax-pulse"
 
@@ -248,8 +241,6 @@ class TestNonBlocking:
                 pass
 
         monkeypatch.setattr(pulse.threading, "Thread", _Thread)
-        pulse.notify_in_background(
-            "order-paid", "t", "b", credentials=("Marjaan", "pulse_x.y")
-        )
+        pulse.notify_in_background("order-paid", "t", "b", credentials=("Marjaan", "pulse_x.y"))
         assert captured.get("credentials") == ("Marjaan", "pulse_x.y")
         assert "env" not in captured

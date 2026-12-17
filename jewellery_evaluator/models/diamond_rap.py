@@ -80,21 +80,25 @@ def _structure_payload(env=None):
                         value = live
                 except (TypeError, ValueError):
                     pass
-            out.append({
-                "bucket": s["bucket"],
-                "single": True,
-                "rows": [],
-                "cols": [],
-                "value": value,
-            })
+            out.append(
+                {
+                    "bucket": s["bucket"],
+                    "single": True,
+                    "rows": [],
+                    "cols": [],
+                    "value": value,
+                }
+            )
         else:
-            out.append({
-                "bucket": s["bucket"],
-                "single": False,
-                "grouped": s["grouped"],
-                "rows": _GROUPED_ROWS if s["grouped"] else _FULL_ROWS,
-                "cols": _GROUPED_COLS if s["grouped"] else _FULL_COLS,
-            })
+            out.append(
+                {
+                    "bucket": s["bucket"],
+                    "single": False,
+                    "grouped": s["grouped"],
+                    "rows": _GROUPED_ROWS if s["grouped"] else _FULL_ROWS,
+                    "cols": _GROUPED_COLS if s["grouped"] else _FULL_COLS,
+                }
+            )
     return out
 
 
@@ -122,9 +126,7 @@ class DiamondRapPrice(models.AbstractModel):
         try:
             self._migrate_legacy_sheet_params()
         except Exception:
-            _logger.exception(
-                "Rap grid legacy-key migration failed; leaving legacy params intact"
-            )
+            _logger.exception("Rap grid legacy-key migration failed; leaving legacy params intact")
 
     def _migrate_legacy_sheet_params(self):
         """Rename legacy sheet config params in place. Idempotent: only copies
@@ -148,7 +150,9 @@ class DiamondRapPrice(models.AbstractModel):
                         old.unlink()
                     _logger.info(
                         "Rap grid migrated: %s -> %s (%d bytes)",
-                        old_key, new_key, len(old_val),
+                        old_key,
+                        new_key,
+                        len(old_val),
                     )
                     break
 

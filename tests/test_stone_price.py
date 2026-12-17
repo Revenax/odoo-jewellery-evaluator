@@ -67,11 +67,13 @@ _ROUND_DISC = {"1.00-1.49": {"F": {"VS1": 25}, "E": {"VS1": 150}}}
 
 
 def env_with():
-    return _FakeEnv({
-        "jewellery_evaluator.diamond_rap_round": json.dumps(_ROUND),
-        "jewellery_evaluator.diamond_rap_fancy": json.dumps(_FANCY),
-        "jewellery_evaluator.diamond_rap_round_disc": json.dumps(_ROUND_DISC),
-    })
+    return _FakeEnv(
+        {
+            "jewellery_evaluator.diamond_rap_round": json.dumps(_ROUND),
+            "jewellery_evaluator.diamond_rap_fancy": json.dumps(_FANCY),
+            "jewellery_evaluator.diamond_rap_round_disc": json.dumps(_ROUND_DISC),
+        }
+    )
 
 
 _env = env_with()
@@ -82,29 +84,30 @@ class TestBuckets:
         assert rap_bucket_for_carat(0.27) == ("0.23-0.29", True)
         assert rap_bucket_for_carat(1.20) == ("1.00-1.49", False)
         assert rap_bucket_for_carat(6.00) == ("5.00-5.99", False)  # 6-9.99 -> 5.99
-        assert rap_bucket_for_carat(0.10) == (None, False)         # below grid
+        assert rap_bucket_for_carat(0.10) == (None, False)  # below grid
 
     def test_keys_full_and_grouped(self):
         assert rap_keys("G", "VS1", False) == ("G", "VS1")
-        assert rap_keys("N", "P3", False) == ("M", "I3")           # N->M, P3->I3
-        assert rap_keys("D", "LC", False) == ("D", "IF")           # LC->IF
-        assert rap_keys("G", "VS1", True) == ("GH", "VS")          # grouped collapse
+        assert rap_keys("N", "P3", False) == ("M", "I3")  # N->M, P3->I3
+        assert rap_keys("D", "LC", False) == ("D", "IF")  # LC->IF
+        assert rap_keys("G", "VS1", True) == ("GH", "VS")  # grouped collapse
         # MISSING metadata defaults to the BEST grade (the max-price cell), never
         # the worst: '' colour -> 'D' row, '' clarity -> 'IF' col. Real low grades
         # keep their true mapping (colour 'N' -> 'M' row, asserted above).
-        assert rap_keys("", "VS1", False) == ("D", "VS1")          # missing colour
-        assert rap_keys("G", "", False) == ("G", "IF")             # missing clarity
-        assert rap_keys("", "", False) == ("D", "IF")              # fully ungraded -> max
-        assert rap_keys("N", "", False) == ("M", "IF")             # real N kept, clarity max
-        assert rap_keys("", "", True) == ("DF", "IF-VVS")          # grouped -> max
-        assert rap_keys("", "VS1", True) == ("DF", "VS")           # grouped missing colour
-        assert rap_keys("N", "P3", True) == ("MN", "I3")           # grouped real N/P3 kept
+        assert rap_keys("", "VS1", False) == ("D", "VS1")  # missing colour
+        assert rap_keys("G", "", False) == ("G", "IF")  # missing clarity
+        assert rap_keys("", "", False) == ("D", "IF")  # fully ungraded -> max
+        assert rap_keys("N", "", False) == ("M", "IF")  # real N kept, clarity max
+        assert rap_keys("", "", True) == ("DF", "IF-VVS")  # grouped -> max
+        assert rap_keys("", "VS1", True) == ("DF", "VS")  # grouped missing colour
+        assert rap_keys("N", "P3", True) == ("MN", "I3")  # grouped real N/P3 kept
 
 
 class TestRouter:
     def test_below_025_uses_tier(self):
-        assert get_stone_price_usd(_env, "Round", 0.20, "G", "VS1") == \
-            get_stone_tier_price(_env, 0.20)
+        assert get_stone_price_usd(_env, "Round", 0.20, "G", "VS1") == get_stone_tier_price(
+            _env, 0.20
+        )
 
     def test_full_bucket_lookup(self):
         # 1.20 ct G VS1 = cell 54, no discount on this cell -> x100 x1.20 = 6480
@@ -138,8 +141,9 @@ class TestRouter:
         # max cell of the 1.00-1.49 bucket, list 150), not the worst. 150x100x1.20.
         assert get_stone_price_usd(_env, "Round", 1.20, "", "") == 18000.0
         # ...and that is strictly above a real mid grade (G/VS1 = 6480).
-        assert get_stone_price_usd(_env, "Round", 1.20, "", "") > \
-            get_stone_price_usd(_env, "Round", 1.20, "G", "VS1")
+        assert get_stone_price_usd(_env, "Round", 1.20, "", "") > get_stone_price_usd(
+            _env, "Round", 1.20, "G", "VS1"
+        )
 
     def test_pear_uses_fancy_grid(self):
         assert get_stone_price_usd(_env, "Pear", 1.20, "G", "VS1") == 4800.0
@@ -152,15 +156,16 @@ class TestRouter:
 
     def test_missing_cell_falls_back_to_tier(self):
         # K/SI2 not in the test grid -> tier price for 1.20 ct
-        assert get_stone_price_usd(_env, "Round", 1.20, "K", "SI2") == \
-            get_stone_tier_price(_env, 1.20)
+        assert get_stone_price_usd(_env, "Round", 1.20, "K", "SI2") == get_stone_tier_price(
+            _env, 1.20
+        )
 
 
 class TestCenterStone:
     """Center Stones: raw Rap list less a size band, never the per-cell discount."""
 
     def test_bands(self):
-        assert center_stone_rap_discount_pct(0.24) is None    # tiers below the grid
+        assert center_stone_rap_discount_pct(0.24) is None  # tiers below the grid
         assert center_stone_rap_discount_pct(0.25) == 10.0
         assert center_stone_rap_discount_pct(0.29) == 10.0
         assert center_stone_rap_discount_pct(0.30) == 20.0
@@ -187,8 +192,9 @@ class TestCenterStone:
         assert get_stone_price_usd(_env, "Round", 2.50, "N", "P3", center_stone=True) == 2250.0
 
     def test_below_025_keeps_tiers(self):
-        assert get_stone_price_usd(_env, "Round", 0.20, "G", "VS1", center_stone=True) == \
-            get_stone_tier_price(_env, 0.20)
+        assert get_stone_price_usd(
+            _env, "Round", 0.20, "G", "VS1", center_stone=True
+        ) == get_stone_tier_price(_env, 0.20)
 
     def test_floor_is_half(self):
         assert CENTER_STONE_MIN_SALE_PCT == 0.7
