@@ -1,0 +1,11 @@
+pre-push:
+  parallel: false
+  commands:
+    compile:
+      run: python3 -m compileall -q .
+    lint:
+      run: ruff check jewellery_evaluator/ jewellery_inventory_management/ jewellery_website/ payment_kashier/ whatsapp_gateway/ tests/
+    typecheck:
+      run: mypy jewellery_evaluator/utils.py --ignore-missing-imports
+    test:
+      run: pytest tests/ -v
