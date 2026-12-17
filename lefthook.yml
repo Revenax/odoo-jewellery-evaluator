@@ -1,3 +1,12 @@
+pre-commit:
+  commands:
+    ruff:
+      glob: "*.py"
+      exclude:
+        - "scripts/**"
+      run: ruff check --fix {staged_files} && ruff format {staged_files}
+      stage_fixed: true
+
 pre-push:
   parallel: false
   commands:
