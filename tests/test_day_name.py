@@ -33,8 +33,7 @@ class TestEnglishDayName:
     def test_every_weekday(self):
         # 2026-08-10 is a Monday.
         monday = datetime.date(2026, 8, 10)
-        expected = ["Monday", "Tuesday", "Wednesday", "Thursday",
-                    "Friday", "Saturday", "Sunday"]
+        expected = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
         for offset, name in enumerate(expected):
             assert english_day_name(monday + datetime.timedelta(days=offset)) == name
 

@@ -139,7 +139,8 @@ backups/
 
 # Environments
 .env
-.env.local
+.env*
+!.env.example
 .envrc
 .venv
 env/
@@ -209,3 +210,9 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# OS / JS / deploy tooling
+.DS_Store
+node_modules/
+.next/
+.vercel/

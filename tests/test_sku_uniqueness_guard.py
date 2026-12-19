@@ -41,11 +41,21 @@ def _sql_matches(code: str) -> bool:
 
 class TestSerialSkuRegexParity:
     UNIQUE_PIECES = [
-        "GRF8-0140", "DRL8-0070A", "DRL8-0070B", "GBF8-0303",
-        "GCF8-0039", "DNL8-0034", "DEL8-0009", "GC-BTC-0001",
+        "GRF8-0140",
+        "DRL8-0070A",
+        "DRL8-0070B",
+        "GBF8-0303",
+        "GCF8-0039",
+        "DNL8-0034",
+        "DEL8-0009",
+        "GC-BTC-0001",
     ]
     NOT_UNIQUE = [
-        "GOLD-SCRAP", "SILVER-BULK", "GB-1000G", "", "BARS-21K",
+        "GOLD-SCRAP",
+        "SILVER-BULK",
+        "GB-1000G",
+        "",
+        "BARS-21K",
     ]
 
     def test_unique_piece_skus_match_both_engines(self):
@@ -72,9 +82,19 @@ class TestSerialSkuRegexParity:
 
     def test_the_two_patterns_agree_on_a_wide_sample(self):
         samples = [
-            "X-0001", "X-0001A", "X-0001B", "X-001", "X-00001",
-            "ABC-1234", "ABC-1234A", "abc-1234", "-0000", "0000",
-            "GRF8-0140 ", " GRF8-0140", "GRF8-0140-EXTRA",
+            "X-0001",
+            "X-0001A",
+            "X-0001B",
+            "X-001",
+            "X-00001",
+            "ABC-1234",
+            "ABC-1234A",
+            "abc-1234",
+            "-0000",
+            "0000",
+            "GRF8-0140 ",
+            " GRF8-0140",
+            "GRF8-0140-EXTRA",
         ]
         for code in samples:
             assert is_serial_sku(code) == _sql_matches(code), code

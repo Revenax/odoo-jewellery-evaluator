@@ -13,14 +13,18 @@ from ..utils import local_eg_phone
 
 
 class ResPartner(models.Model):
-    _inherit = 'res.partner'
+    _inherit = "res.partner"
 
     jewellery_more_details = fields.Boolean(
-        'More details', compute='_compute_jewellery_more_details',
-        inverse='_inverse_jewellery_more_details', store=False, readonly=False,
-        help='Show the address and other details on the quick customer form.')
+        "More details",
+        compute="_compute_jewellery_more_details",
+        inverse="_inverse_jewellery_more_details",
+        store=False,
+        readonly=False,
+        help="Show the address and other details on the quick customer form.",
+    )
 
-    @api.depends_context('uid')
+    @api.depends_context("uid")
     def _compute_jewellery_more_details(self):
         for partner in self:
             partner.jewellery_more_details = False
@@ -33,11 +37,11 @@ class ResPartner(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
-            if vals.get('phone'):
-                vals['phone'] = local_eg_phone(vals['phone'])
+            if vals.get("phone"):
+                vals["phone"] = local_eg_phone(vals["phone"])
         return super().create(vals_list)
 
     def write(self, vals):
-        if vals.get('phone'):
-            vals = dict(vals, phone=local_eg_phone(vals['phone']))
+        if vals.get("phone"):
+            vals = dict(vals, phone=local_eg_phone(vals["phone"]))
         return super().write(vals)

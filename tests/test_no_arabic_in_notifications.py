@@ -58,9 +58,7 @@ class TestNoArabicInNotifications:
     def test_hardcoded_shell_notification_text_is_english(self):
         offenders = []
         for path in (_ROOT / "scripts").glob("*.sh"):
-            for lineno, line in enumerate(
-                path.read_text(encoding="utf-8").splitlines(), 1
-            ):
+            for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 if re.search(r"^\s*pulse [a-z0-9._-]+ ", line) and _ARABIC.search(line):
                     offenders.append(f"{path.name}:{lineno}")
         assert not offenders, "Arabic in shell notifications: " + ", ".join(offenders)
@@ -69,10 +67,7 @@ class TestNoArabicInNotifications:
         # A guard that cannot fail is worthless — prove it catches the real thing.
         tree = ast.parse("pulse.notify('t', 'Day totals', 'مبيعات اليوم')")
         found = [
-            text
-            for call in _pulse_calls(tree)
-            for text in _literals(call)
-            if _ARABIC.search(text)
+            text for call in _pulse_calls(tree) for text in _literals(call) if _ARABIC.search(text)
         ]
         assert found == ["مبيعات اليوم"]
 

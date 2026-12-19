@@ -12,7 +12,7 @@ import os
 import sys
 
 # Add project root to path
-_project_root = os.path.join(os.path.dirname(__file__), '..')
+_project_root = os.path.join(os.path.dirname(__file__), "..")
 _project_root = os.path.abspath(_project_root)
 sys.path.insert(0, _project_root)
 
@@ -28,6 +28,7 @@ def pytest_ignore_collect(collection_path, config):
         pass
     return False
 
+
 # Load utils module directly
 _utils_path = os.path.join(os.path.dirname(__file__), "..", "jewellery_evaluator", "utils.py")
 _utils_path = os.path.abspath(_utils_path)
@@ -38,4 +39,4 @@ if os.path.exists(_utils_path):
     spec.loader.exec_module(utils_module)
 
     # Make utils available to all tests
-    sys.modules['jewellery_evaluator_utils'] = utils_module
+    sys.modules["jewellery_evaluator_utils"] = utils_module

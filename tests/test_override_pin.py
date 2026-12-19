@@ -14,11 +14,10 @@ except ImportError:
     # Fallback: load directly
     import importlib.util
 
-    _project_root = os.path.join(os.path.dirname(__file__), '..')
+    _project_root = os.path.join(os.path.dirname(__file__), "..")
     sys.path.insert(0, os.path.abspath(_project_root))
 
-    _utils_path = os.path.join(os.path.dirname(
-        __file__), "..", "jewellery_evaluator", "utils.py")
+    _utils_path = os.path.join(os.path.dirname(__file__), "..", "jewellery_evaluator", "utils.py")
     _utils_path = os.path.abspath(_utils_path)
 
     spec = importlib.util.spec_from_file_location("utils", _utils_path)

@@ -455,6 +455,15 @@ To disable automatic deployment but keep checks:
 
 ## Development
 
+### Pre-push Hook (Lefthook)
+
+Install dev dependencies (`pip install -r requirements-dev.txt`), then install Lefthook and register the pre-push hook:
+
+```bash
+brew install lefthook
+lefthook install
+```
+
 ### Extending the Module
 
 **Add Custom Purity Levels**:

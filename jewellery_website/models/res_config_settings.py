@@ -6,6 +6,6 @@ from odoo import fields, models
 
 
 class ResConfigSettings(models.TransientModel):
-    _inherit = 'res.config.settings'
+    _inherit = "res.config.settings"
 
-    website_meta_pixel_id = fields.Char(related='website_id.meta_pixel_id', readonly=False)
+    website_meta_pixel_id = fields.Char(related="website_id.meta_pixel_id", readonly=False)

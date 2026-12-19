@@ -53,19 +53,23 @@ class TestGoldPricingCron(common.TransactionCase):
             skip_gold_price_update=True,
             skip_silver_price_update=True,
         )
-        gold_product = product_model.create({
-            "name": "Gold Cron Product",
-            "jewellery_type": "gold_local",
-            "jewellery_weight_g": 10.0,
-            "gold_purity": "21K",
-        })
-        silver_product = product_model.create({
-            "name": "Silver Cron Product",
-            "jewellery_type": "silver",
-            "silver_purity": "999.9",
-            "jewellery_weight_g": 10.0,
-            "list_price": 1234.0,
-        })
+        gold_product = product_model.create(
+            {
+                "name": "Gold Cron Product",
+                "jewellery_type": "gold_local",
+                "jewellery_weight_g": 10.0,
+                "gold_purity": "21K",
+            }
+        )
+        silver_product = product_model.create(
+            {
+                "name": "Silver Cron Product",
+                "jewellery_type": "silver",
+                "silver_purity": "999.9",
+                "jewellery_weight_g": 10.0,
+                "list_price": 1234.0,
+            }
+        )
 
         service = self.env["gold.price.service"]
         with mock.patch.object(
@@ -119,19 +123,23 @@ class TestGoldPricingCron(common.TransactionCase):
             skip_gold_price_update=True,
             skip_silver_price_update=True,
         )
-        silver_product = product_model.create({
-            "name": "Silver Cron Product",
-            "jewellery_type": "silver",
-            "silver_purity": "999.9",
-            "jewellery_weight_g": 10.0,
-        })
-        gold_product = product_model.create({
-            "name": "Gold Cron Product",
-            "jewellery_type": "gold_local",
-            "jewellery_weight_g": 10.0,
-            "gold_purity": "21K",
-            "list_price": 1234.0,
-        })
+        silver_product = product_model.create(
+            {
+                "name": "Silver Cron Product",
+                "jewellery_type": "silver",
+                "silver_purity": "999.9",
+                "jewellery_weight_g": 10.0,
+            }
+        )
+        gold_product = product_model.create(
+            {
+                "name": "Gold Cron Product",
+                "jewellery_type": "gold_local",
+                "jewellery_weight_g": 10.0,
+                "gold_purity": "21K",
+                "list_price": 1234.0,
+            }
+        )
 
         service = self.env["silver.price.service"]
         with mock.patch.object(

@@ -73,9 +73,7 @@ def init_sentry(dsn: str | None = None, *, force: bool = False) -> bool:
             return False
 
         environment = (
-            os.environ.get("SENTRY_ENVIRONMENT")
-            or os.environ.get("ENV")
-            or "production"
+            os.environ.get("SENTRY_ENVIRONMENT") or os.environ.get("ENV") or "production"
         ).strip()
         release = (os.environ.get("SENTRY_RELEASE") or "").strip() or None
         traces_sample_rate = _parse_sample_rate(os.environ.get("SENTRY_TRACES_SAMPLE_RATE"))

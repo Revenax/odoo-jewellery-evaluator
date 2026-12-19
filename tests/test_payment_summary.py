@@ -49,9 +49,7 @@ class TestFormatPaymentSummary:
 
     def test_merged_split_keeps_the_combined_amount(self):
         assert (
-            format_payment_summary(
-                [("Cash", 1000.0), ("InstaPay", 2000.0), ("Cash", 500.0)]
-            )
+            format_payment_summary([("Cash", 1000.0), ("InstaPay", 2000.0), ("Cash", 500.0)])
             == "InstaPay 2,000 + Cash 1,500"
         )
 

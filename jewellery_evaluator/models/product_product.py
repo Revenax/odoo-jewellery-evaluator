@@ -26,8 +26,8 @@ class ProductProduct(models.Model):
         store=True,
         index=True,
         help="A single physical piece with a serial SKU (PREFIX-NNNN). On-hand "
-             "is 0 or 1; the POS hides it when sold and blocks re-sale. Fungible "
-             "weight/scrap SKUs are not unique pieces.",
+        "is 0 or 1; the POS hides it when sold and blocks re-sale. Fungible "
+        "weight/scrap SKUs are not unique pieces.",
     )
 
     @api.depends("default_code", "product_tmpl_id.jewellery_type")
@@ -46,7 +46,8 @@ class ProductProduct(models.Model):
         # stock at all (a non-storable consu can't be "sold out"), or still has
         # on-hand — so only genuinely-sold stock-tracked pieces disappear.
         return list(domain) + [
-            "|", "|",
+            "|",
+            "|",
             ("is_unique_jewellery_piece", "=", False),
             ("is_storable", "=", False),
             ("qty_available", ">", 0),
@@ -88,25 +89,25 @@ class ProductProduct(models.Model):
         bad = pieces.filtered(lambda p: p.qty_available > 1)
         if bad:
             details = ", ".join(
-                f"{p.default_code or p.display_name}={p.qty_available}"
-                for p in bad
+                f"{p.default_code or p.display_name}={p.qty_available}" for p in bad
             )
             _logger.warning(
                 "jewellery_evaluator: %s unique piece(s) exceed the 0/1 on-hand "
-                "invariant (on-hand > 1): %s", len(bad), details
+                "invariant (on-hand > 1): %s",
+                len(bad),
+                details,
             )
             # A one-of-a-kind piece showing 2+ on hand means either a bad stock
             # adjustment or the same piece registered twice — both let it be
             # sold more than once, so a human needs to look.
             pulse.notify_in_background(
-                'suspicious-activity',
-                'Unique piece stock invariant broken',
-                f'{len(bad)} unique piece(s) have more than 1 on hand: '
-                f'{details[:400]}',
-                {'count': len(bad),
-                 'skus': [p.default_code for p in bad if p.default_code][:20]},
+                "suspicious-activity",
+                "Unique piece stock invariant broken",
+                f"{len(bad)} unique piece(s) have more than 1 on hand: {details[:400]}",
+                {"count": len(bad), "skus": [p.default_code for p in bad if p.default_code][:20]},
                 pulse.make_idempotency_key(
-                    'unique-onhand', ','.join(sorted(str(p.id) for p in bad))),
+                    "unique-onhand", ",".join(sorted(str(p.id) for p in bad))
+                ),
                 env=self.env,
             )
         return True

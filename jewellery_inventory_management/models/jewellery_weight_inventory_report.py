@@ -20,37 +20,40 @@ class JewelleryWeightInventoryReport(models.Model):
     The warehouse is resolved from each location via the materialized parent_path.
     """
 
-    _name = 'jewellery.weight.inventory.report'
-    _description = 'Jewellery Weight Inventory Report'
+    _name = "jewellery.weight.inventory.report"
+    _description = "Jewellery Weight Inventory Report"
     _auto = False
-    _rec_name = 'product_id'
-    _order = 'product_id'
+    _rec_name = "product_id"
+    _order = "product_id"
 
     # --- dimensions ---
-    product_id = fields.Many2one('product.product', string='Product', readonly=True)
-    product_tmpl_id = fields.Many2one('product.template', string='Product Template', readonly=True)
-    categ_id = fields.Many2one('product.category', string='Category', readonly=True)
-    location_id = fields.Many2one('stock.location', string='Location', readonly=True)
-    warehouse_id = fields.Many2one('stock.warehouse', string='Warehouse', readonly=True)
-    sku_prefix = fields.Char(string='SKU Prefix', readonly=True)
-    default_code = fields.Char(string='Internal Reference', readonly=True)
+    product_id = fields.Many2one("product.product", string="Product", readonly=True)
+    product_tmpl_id = fields.Many2one("product.template", string="Product Template", readonly=True)
+    categ_id = fields.Many2one("product.category", string="Category", readonly=True)
+    location_id = fields.Many2one("stock.location", string="Location", readonly=True)
+    warehouse_id = fields.Many2one("stock.warehouse", string="Warehouse", readonly=True)
+    sku_prefix = fields.Char(string="SKU Prefix", readonly=True)
+    default_code = fields.Char(string="Internal Reference", readonly=True)
     jewellery_type = fields.Selection(
-        selection=lambda self: self.env['product.template']._fields['jewellery_type'].selection,
-        string='Jewellery Type',
+        selection=lambda self: self.env["product.template"]._fields["jewellery_type"].selection,
+        string="Jewellery Type",
         readonly=True,
     )
 
     # --- measures (SUM-aggregated) ---
-    on_hand_qty = fields.Float(
-        string='On Hand Qty', readonly=True, aggregator='sum')
+    on_hand_qty = fields.Float(string="On Hand Qty", readonly=True, aggregator="sum")
     total_net_gold_weight_g = fields.Float(
-        string='Net Gold Weight (g)', readonly=True, aggregator='sum', digits=(16, 3))
+        string="Net Gold Weight (g)", readonly=True, aggregator="sum", digits=(16, 3)
+    )
     total_diamond_weight_g = fields.Float(
-        string='Diamond Weight (g)', readonly=True, aggregator='sum', digits=(16, 3))
+        string="Diamond Weight (g)", readonly=True, aggregator="sum", digits=(16, 3)
+    )
     total_gross_weight_g = fields.Float(
-        string='Jewellery Weight (g)', readonly=True, aggregator='sum', digits=(16, 3))
+        string="Jewellery Weight (g)", readonly=True, aggregator="sum", digits=(16, 3)
+    )
     total_weight_reading_g = fields.Float(
-        string='Weight Reading (g)', readonly=True, aggregator='sum', digits=(16, 3))
+        string="Weight Reading (g)", readonly=True, aggregator="sum", digits=(16, 3)
+    )
 
     def init(self):
         tools.drop_view_if_exists(self.env.cr, self._table)
