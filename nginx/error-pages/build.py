@@ -21,28 +21,28 @@ import re
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-LANDING = Path(os.environ.get('REVENAX_LANDING', Path.home() / 'Projects/Revenax-Landing'))
+LANDING = Path(os.environ.get("REVENAX_LANDING", Path.home() / "Projects/Revenax-Landing"))
 
-WHATSAPP_URL = 'https://wa.me/201063864994'
-WHATSAPP_DISPLAY = '+20 106 386 4994'
-EMAIL = 'info@revenax.com'
+WHATSAPP_URL = "https://wa.me/201063864994"
+WHATSAPP_DISPLAY = "+20 106 386 4994"
+EMAIL = "info@revenax.com"
 
 PAGES = {
     500: {
-        'title': 'Something went wrong',
-        'lead': 'The system hit an unexpected error while handling your request.',
+        "title": "Something went wrong",
+        "lead": "The system hit an unexpected error while handling your request.",
     },
     502: {
-        'title': 'The system is restarting',
-        'lead': 'The system is not answering right now. It usually comes back on its own within a minute.',
+        "title": "The system is restarting",
+        "lead": "The system is not answering right now. It usually comes back on its own within a minute.",
     },
     503: {
-        'title': 'Down for a moment',
-        'lead': 'The system is briefly unavailable, often for an update. It should be back in a minute or two.',
+        "title": "Down for a moment",
+        "lead": "The system is briefly unavailable, often for an update. It should be back in a minute or two.",
     },
     504: {
-        'title': 'This is taking too long',
-        'lead': 'The system took too long to answer. It may be busy or restarting.',
+        "title": "This is taking too long",
+        "lead": "The system took too long to answer. It may be busy or restarting.",
     },
 }
 
@@ -155,23 +155,38 @@ li strong {{ font-weight: 600; }}
 
 
 def logo_svg():
-    svg = (LANDING / 'public/assets/logo-full.svg').read_text()
+    svg = (LANDING / "public/assets/logo-full.svg").read_text()
     svg = svg.replace('fill="#353535"', 'fill="currentColor"')
-    svg = re.sub(r'<svg width="\d+" height="\d+"', '<svg class="logo" role="img" aria-label="Revenax"', svg, count=1)
+    svg = re.sub(
+        r'<svg width="\d+" height="\d+"',
+        '<svg class="logo" role="img" aria-label="Revenax"',
+        svg,
+        count=1,
+    )
     return svg.strip()
 
 
 def main():
-    font = base64.b64encode((LANDING / 'public/fonts/fonnts.com-fractul-regular.otf').read_bytes()).decode()
+    font = base64.b64encode(
+        (LANDING / "public/fonts/fonnts.com-fractul-regular.otf").read_bytes()
+    ).decode()
     logo = logo_svg()
-    out = HERE / 'html'
+    out = HERE / "html"
     out.mkdir(exist_ok=True)
     for code, text in PAGES.items():
-        html = TEMPLATE.format(code=code, font=font, logo=logo, whatsapp=WHATSAPP_URL,
-                               whatsapp_display=WHATSAPP_DISPLAY, email=EMAIL, retry=RETRY_SECONDS, **text)
-        (out / f'{code}.html').write_text(html)
-        print('wrote', out / f'{code}.html', len(html), 'bytes')
+        html = TEMPLATE.format(
+            code=code,
+            font=font,
+            logo=logo,
+            whatsapp=WHATSAPP_URL,
+            whatsapp_display=WHATSAPP_DISPLAY,
+            email=EMAIL,
+            retry=RETRY_SECONDS,
+            **text,
+        )
+        (out / f"{code}.html").write_text(html)
+        print("wrote", out / f"{code}.html", len(html), "bytes")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

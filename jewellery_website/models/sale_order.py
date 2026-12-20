@@ -9,11 +9,11 @@ from ..website_utils import web_order_summary
 
 
 class SaleOrder(models.Model):
-    _inherit = 'sale.order'
+    _inherit = "sale.order"
 
     def action_confirm(self):
         res = super().action_confirm()
-        self.filtered('website_id')._pulse_web_order_placed()
+        self.filtered("website_id")._pulse_web_order_placed()
         return res
 
     def _pulse_web_order_placed(self):
@@ -25,23 +25,38 @@ class SaleOrder(models.Model):
         for order in self:
             lines = order.order_line.filtered(lambda line: not line.is_delivery and line.product_id)
             # In-store pickup sets the order's warehouse to the chosen store.
-            store = order.warehouse_id.name if order.carrier_id.delivery_type == 'in_store' else ''
-            payment = ', '.join(order.transaction_ids.provider_id.mapped('name'))
+            store = order.warehouse_id.name if order.carrier_id.delivery_type == "in_store" else ""
+            payment = ", ".join(order.transaction_ids.provider_id.mapped("name"))
             body = web_order_summary(
-                order.name, order.amount_total, order.currency_id.name,
-                order.carrier_id.name or '', store or '', payment,
+                order.name,
+                order.amount_total,
+                order.currency_id.name,
+                order.carrier_id.name or "",
+                store or "",
+                payment,
                 [line.product_id.default_code or line.product_id.name for line in lines],
-                order.partner_id.name or '',
+                order.partner_id.name or "",
             )
             data = {
-                'reference': order.name, 'amount': order.amount_total,
-                'currency': order.currency_id.name, 'delivery': order.carrier_id.name or '',
-                'store': store or '', 'payment': payment, 'saleOrderId': order.id,
+                "reference": order.name,
+                "amount": order.amount_total,
+                "currency": order.currency_id.name,
+                "delivery": order.carrier_id.name or "",
+                "store": store or "",
+                "payment": payment,
+                "saleOrderId": order.id,
             }
             credentials = pulse._credentials(self.env)
-            key = pulse.make_idempotency_key('sale.order', order.id, 'web-confirmed')
+            key = pulse.make_idempotency_key("sale.order", order.id, "web-confirmed")
             self.env.cr.postcommit.add(
-                lambda body=body, data=data, key=key, credentials=credentials: pulse.notify_in_background(
-                    'web-order-placed', 'Web order', body, data, key, credentials=credentials,
+                lambda body=body, data=data, key=key, credentials=credentials: (
+                    pulse.notify_in_background(
+                        "web-order-placed",
+                        "Web order",
+                        body,
+                        data,
+                        key,
+                        credentials=credentials,
+                    )
                 )
             )

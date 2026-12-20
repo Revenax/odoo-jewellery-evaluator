@@ -58,9 +58,7 @@ class TestNotificationsNeverBlock:
         for path in (_ROOT / "jewellery_evaluator").rglob("*.py"):
             if path.resolve() == _CLIENT.resolve():
                 continue
-            found += path.read_text(encoding="utf-8").count(
-                "pulse.notify_in_background("
-            )
+            found += path.read_text(encoding="utf-8").count("pulse.notify_in_background(")
         # If this ever drops to zero the guard above passes vacuously.
         assert found >= 10, f"only {found} background notifications found"
 

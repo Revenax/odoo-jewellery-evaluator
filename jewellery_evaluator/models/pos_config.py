@@ -34,14 +34,14 @@ class PosConfig(models.Model):
 
     def _compute_jewellery_override_auth(self):
         uses_pos_hr = bool(
-            self.env["ir.module.module"].sudo().search_count(
-                [("name", "=", "pos_hr"), ("state", "=", "installed")]
-            )
+            self.env["ir.module.module"]
+            .sudo()
+            .search_count([("name", "=", "pos_hr"), ("state", "=", "installed")])
         )
         master_pin = (
-            self.env["ir.config_parameter"].sudo().get_param(
-                "jewellery_evaluator.override_master_pin"
-            )
+            self.env["ir.config_parameter"]
+            .sudo()
+            .get_param("jewellery_evaluator.override_master_pin")
             or ""
         ).strip()
         master_hash = "" if uses_pos_hr else sha1_hex(master_pin)
@@ -83,15 +83,18 @@ class PosConfig(models.Model):
                 lambda m: m.journal_id and m.journal_id.type == "cash"
             ).journal_id[:1]
             foreign_list = [
-                {"id": j.id, "name": j.name, "ccy": j.currency_id.name}
-                for j in vault_foreign
+                {"id": j.id, "name": j.name, "ccy": j.currency_id.name} for j in vault_foreign
             ]
             boxes = []
             if egp_vault:
-                boxes.append({
-                    "id": egp_vault.id, "name": egp_vault.name,
-                    "foreign": False, "ccy": company.currency_id.name,
-                })
+                boxes.append(
+                    {
+                        "id": egp_vault.id,
+                        "name": egp_vault.name,
+                        "foreign": False,
+                        "ccy": company.currency_id.name,
+                    }
+                )
             boxes += [dict(f, foreign=True) for f in foreign_list]
             config.jewellery_vault_foreign_journals = json.dumps(foreign_list)
             config.jewellery_owner_journals = json.dumps(
@@ -119,21 +122,11 @@ class PosConfig(models.Model):
         for record, pos_config in zip(read_records, pos_configs, strict=True):
             record["default_to_invoice"] = pos_config.default_to_invoice
             record["require_customer"] = pos_config.require_customer
-            record["jewellery_override_uses_pos_hr"] = (
-                pos_config.jewellery_override_uses_pos_hr
-            )
-            record["jewellery_override_master_hash"] = (
-                pos_config.jewellery_override_master_hash
-            )
-            record["jewellery_vault_foreign_journals"] = (
-                pos_config.jewellery_vault_foreign_journals
-            )
-            record["jewellery_owner_journals"] = (
-                pos_config.jewellery_owner_journals
-            )
-            record["jewellery_vault_boxes"] = (
-                pos_config.jewellery_vault_boxes
-            )
+            record["jewellery_override_uses_pos_hr"] = pos_config.jewellery_override_uses_pos_hr
+            record["jewellery_override_master_hash"] = pos_config.jewellery_override_master_hash
+            record["jewellery_vault_foreign_journals"] = pos_config.jewellery_vault_foreign_journals
+            record["jewellery_owner_journals"] = pos_config.jewellery_owner_journals
+            record["jewellery_vault_boxes"] = pos_config.jewellery_vault_boxes
         return read_records
 
     def action_force_reload_pos(self, full=False):
@@ -167,8 +160,7 @@ class PosConfig(models.Model):
     @api.model
     def action_force_reload_all_open_pos(self, full=False):
         """Broadcast a limited or full reload to every open POS register."""
-        configs = self.search([]).filtered(
-            lambda c: c.current_session_state == "opened")
+        configs = self.search([]).filtered(lambda c: c.current_session_state == "opened")
         if not configs:
             configs = self.search([])
         count = configs.action_force_reload_pos(full=full)

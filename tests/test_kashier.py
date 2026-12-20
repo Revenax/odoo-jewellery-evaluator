@@ -7,19 +7,37 @@
 import importlib.util
 import os
 
-_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "payment_kashier", "kashier_utils.py"))
+_path = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "payment_kashier", "kashier_utils.py")
+)
 _spec = importlib.util.spec_from_file_location("kashier_utils", _path)
 ku = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ku)
 
 # Kashier's own worked example (docs, Webhooks > step by step), key "11111".
 DOC_DATA = {
-    "amount": 1, "channel": "online | e-commerce", "currency": "EGP",
-    "kashierOrderId": "9ad06b17-755b-4e21-9774-aff3e2726ac9", "merchantOrderId": "1653481557813",
-    "method": "card", "orderReference": "TEST-ORD-38855", "status": "SUCCESS",
-    "transactionId": "TX-249893963", "transactionResponseCode": "00",
-    "signatureKeys": ["transactionResponseCode", "amount", "channel", "currency", "kashierOrderId",
-                      "merchantOrderId", "method", "orderReference", "status", "transactionId"],
+    "amount": 1,
+    "channel": "online | e-commerce",
+    "currency": "EGP",
+    "kashierOrderId": "9ad06b17-755b-4e21-9774-aff3e2726ac9",
+    "merchantOrderId": "1653481557813",
+    "method": "card",
+    "orderReference": "TEST-ORD-38855",
+    "status": "SUCCESS",
+    "transactionId": "TX-249893963",
+    "transactionResponseCode": "00",
+    "signatureKeys": [
+        "transactionResponseCode",
+        "amount",
+        "channel",
+        "currency",
+        "kashierOrderId",
+        "merchantOrderId",
+        "method",
+        "orderReference",
+        "status",
+        "transactionId",
+    ],
 }
 DOC_DIGEST = "9610477b2255b2a8ef84fd89adfaa5f1305ff9c20324205851890f1ea03109f4"
 
@@ -38,7 +56,9 @@ def test_tampered_webhook_fails():
 
 def test_redirect_signature_signs_missing_fields_as_null():
     a = ku.redirect_signature({"paymentStatus": "SUCCESS", "amount": "100"}, "k")
-    b = ku.redirect_signature({"paymentStatus": "SUCCESS", "amount": "100", "cardBrand": "null"}, "k")
+    b = ku.redirect_signature(
+        {"paymentStatus": "SUCCESS", "amount": "100", "cardBrand": "null"}, "k"
+    )
     assert a == b
 
 

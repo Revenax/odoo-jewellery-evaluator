@@ -14,16 +14,14 @@ try:
 except ImportError:
     import importlib.util
 
-    _project_root = os.path.join(os.path.dirname(__file__), '..')
+    _project_root = os.path.join(os.path.dirname(__file__), "..")
     sys.path.insert(0, os.path.abspath(_project_root))
 
-    _utils_path = os.path.join(os.path.dirname(
-        __file__), "..", "jewellery_evaluator", "utils.py")
+    _utils_path = os.path.join(os.path.dirname(__file__), "..", "jewellery_evaluator", "utils.py")
     _utils_path = os.path.abspath(_utils_path)
 
     if not os.path.exists(_utils_path):
-        raise FileNotFoundError(
-            f"utils.py not found at {_utils_path}") from None
+        raise FileNotFoundError(f"utils.py not found at {_utils_path}") from None
 
     spec = importlib.util.spec_from_file_location("utils", _utils_path)
     utils = importlib.util.module_from_spec(spec)
@@ -39,20 +37,22 @@ except ImportError:
 class _FakeICP:
     """Minimal stand-in for ir.config_parameter that returns fixed defaults."""
 
-    def get_param(self, key, default=''):
+    def get_param(self, key, default=""):
         return default
 
 
 class _FakeEnv(dict):
     def __getitem__(self, model):
-        if model == 'ir.config_parameter':
+        if model == "ir.config_parameter":
+
             class _Sudo:
-                def get_param(self, key, default=''):
+                def get_param(self, key, default=""):
                     return default
 
             class _Model:
                 def sudo(self):
                     return _Sudo()
+
             return _Model()
         raise KeyError(model)
 
@@ -64,8 +64,8 @@ _env = _FakeEnv()
 # Stone tier pricing
 # ---------------------------------------------------------------------------
 
-class TestStoneTierPrice:
 
+class TestStoneTierPrice:
     def test_tier_1_lower_boundary(self):
         # 0.001 ct × $800/ct = $0.80
         price = get_stone_tier_price(_env, 0.001)
@@ -126,6 +126,7 @@ class TestStoneTierPrice:
 # Diamond jewellery end-to-end formula
 # ---------------------------------------------------------------------------
 
+
 class TestComputeDiamondJewelleryPrice:
     """
     Reference values for hand-verification:
@@ -135,9 +136,9 @@ class TestComputeDiamondJewelleryPrice:
         total_gold_cost_usd     = (gold_price_per_gram + 17) * 10
     """
 
-    BASE_21K_EGP = 750.0   # 750 EGP/g (21K baseline)
-    RATE = 50.0    # 50 EGP = 1 USD
-    FEE = 17.0    # $17/g making fee
+    BASE_21K_EGP = 750.0  # 750 EGP/g (21K baseline)
+    RATE = 50.0  # 50 EGP = 1 USD
+    FEE = 17.0  # $17/g making fee
     MULTIPLIER = 2.8
     DISCOUNT = 0.20
 
@@ -154,27 +155,27 @@ class TestComputeDiamondJewelleryPrice:
         )
 
     def test_21k_no_stones(self):
-        r = self._call('21K', 10.0, [])
+        r = self._call("21K", 10.0, [])
         # gold_per_gram_usd = 750/50 = 15 → (15 + 17) * 10 = 320
-        assert abs(r['total_gold_cost_usd'] - 320.0) < 0.01
-        assert r['total_stones_cost_usd'] == 0.0
+        assert abs(r["total_gold_cost_usd"] - 320.0) < 0.01
+        assert r["total_stones_cost_usd"] == 0.0
         # ticket = 320 * 2.8 = 896
-        assert abs(r['ticket_price_usd'] - 896.0) < 0.01
+        assert abs(r["ticket_price_usd"] - 896.0) < 0.01
         # sale = 896 * 0.80 = 716.80
-        assert abs(r['sale_price_usd'] - 716.80) < 0.01
+        assert abs(r["sale_price_usd"] - 716.80) < 0.01
         # egp = 716.80 * 50 = 35840, rounded to nearest 50 = 35850
-        assert abs(r['sale_price_egp'] - 35850.0) < 0.01
+        assert abs(r["sale_price_egp"] - 35850.0) < 0.01
         # Verify it's a multiple of 50 (rounded correctly)
-        assert r['sale_price_egp'] % 50 == 0
+        assert r["sale_price_egp"] % 50 == 0
         # No min_sale_pct passed -> floor disabled (0).
-        assert r['min_sale_price_egp'] == 0.0
+        assert r["min_sale_price_egp"] == 0.0
 
     def test_min_sale_price_pct_of_sale(self):
         # Same inputs as test_21k_no_stones (sale_price_egp = 35850), with a 90%
         # floor -> min = 0.9 * 35850 = 32265.0 (exact, not rounded to 50).
         r = compute_diamond_jewellery_price(
             base_gold_price_21k_egp=self.BASE_21K_EGP,
-            gold_purity='21K',
+            gold_purity="21K",
             weight_g=10.0,
             stone_prices_usd=[],
             exchange_rate_usd=self.RATE,
@@ -183,59 +184,59 @@ class TestComputeDiamondJewelleryPrice:
             ticket_discount=self.DISCOUNT,
             min_sale_pct=0.9,
         )
-        assert abs(r['sale_price_egp'] - 35850.0) < 0.01
-        assert abs(r['min_sale_price_egp'] - 32265.0) < 0.01
+        assert abs(r["sale_price_egp"] - 35850.0) < 0.01
+        assert abs(r["min_sale_price_egp"] - 32265.0) < 0.01
 
     def test_min_sale_pct_zero_disables_floor(self):
-        r = self._call('21K', 10.0, [])
-        assert r['min_sale_price_egp'] == 0.0
+        r = self._call("21K", 10.0, [])
+        assert r["min_sale_price_egp"] == 0.0
 
     def test_18k_purity_factor(self):
-        r = self._call('18K', 10.0, [])
+        r = self._call("18K", 10.0, [])
         # purity_factor = 6/7
         # gold_per_gram = (750 * 6/7) / 50 = 642.857.../50 = 12.857...
         # total_gold = (12.857 + 17) * 10 = 298.57
-        assert abs(r['total_gold_cost_usd'] - 298.57) < 0.01
+        assert abs(r["total_gold_cost_usd"] - 298.57) < 0.01
 
     def test_24k_purity_factor(self):
-        r = self._call('24K', 10.0, [])
+        r = self._call("24K", 10.0, [])
         # purity_factor = 8/7
         # gold_per_gram = (750 * 8/7) / 50 = (857.142...) / 50 ≈ 17.1428...
         # total_gold = (17.1428 + 17) * 10 ≈ 341.428...
-        assert abs(r['total_gold_cost_usd'] - 341.43) < 0.1
+        assert abs(r["total_gold_cost_usd"] - 341.43) < 0.1
 
     def test_with_two_stones(self):
-        r = self._call('21K', 10.0, [800.0, 1100.0])
+        r = self._call("21K", 10.0, [800.0, 1100.0])
         # stones = 1900
         # gold = 320 (from 21K/10g test)
         # ticket = (320 + 1900) * 2.8 = 2220 * 2.8 = 6216
-        assert abs(r['total_stones_cost_usd'] - 1900.0) < 0.01
-        assert abs(r['ticket_price_usd'] - 6216.0) < 0.01
+        assert abs(r["total_stones_cost_usd"] - 1900.0) < 0.01
+        assert abs(r["ticket_price_usd"] - 6216.0) < 0.01
 
     def test_with_multiple_quantity_stones(self):
         # Test that quantity multiplier works: 2 stones @ $85.50 each = $171.00 total
-        r = self._call('21K', 10.0, [171.0])
+        r = self._call("21K", 10.0, [171.0])
         # 171.0 is the total price for 2 stones of 0.090 ct each
         # gold = 320, stones = 171 → ticket = 491 * 2.8 = 1374.8
-        assert abs(r['total_stones_cost_usd'] - 171.0) < 0.01
-        assert abs(r['ticket_price_usd'] - 1374.8) < 0.01
+        assert abs(r["total_stones_cost_usd"] - 171.0) < 0.01
+        assert abs(r["ticket_price_usd"] - 1374.8) < 0.01
 
     def test_sale_price_egp_round_trip(self):
-        r = self._call('21K', 5.0, [950.0])
+        r = self._call("21K", 5.0, [950.0])
         # sale_egp is rounded to nearest 50, so allow larger tolerance (up to ±25 from rounding)
-        assert abs(r['sale_price_egp'] - r['sale_price_usd'] * self.RATE) < 30.0
+        assert abs(r["sale_price_egp"] - r["sale_price_usd"] * self.RATE) < 30.0
         # Verify it's a multiple of 50 (rounded correctly)
-        assert r['sale_price_egp'] % 50 == 0
+        assert r["sale_price_egp"] % 50 == 0
 
     def test_empty_stones_list(self):
-        r = self._call('21K', 1.0, [])
-        assert r['total_stones_cost_usd'] == 0.0
+        r = self._call("21K", 1.0, [])
+        assert r["total_stones_cost_usd"] == 0.0
 
     def test_invalid_purity_raises(self):
         try:
             compute_diamond_jewellery_price(
                 base_gold_price_21k_egp=750.0,
-                gold_purity='14K',
+                gold_purity="14K",
                 weight_g=10.0,
                 stone_prices_usd=[],
                 exchange_rate_usd=50.0,
@@ -243,7 +244,7 @@ class TestComputeDiamondJewelleryPrice:
                 ticket_multiplier=2.8,
                 ticket_discount=0.20,
             )
-            raise AssertionError('Expected ValueError')
+            raise AssertionError("Expected ValueError")
         except ValueError:
             pass
 
@@ -251,7 +252,7 @@ class TestComputeDiamondJewelleryPrice:
         try:
             compute_diamond_jewellery_price(
                 base_gold_price_21k_egp=750.0,
-                gold_purity='21K',
+                gold_purity="21K",
                 weight_g=10.0,
                 stone_prices_usd=[],
                 exchange_rate_usd=0.0,
@@ -259,7 +260,7 @@ class TestComputeDiamondJewelleryPrice:
                 ticket_multiplier=2.8,
                 ticket_discount=0.20,
             )
-            raise AssertionError('Expected ValueError')
+            raise AssertionError("Expected ValueError")
         except ValueError:
             pass
 
@@ -269,10 +270,11 @@ class TestComputeDiamondJewelleryPrice:
 # 'center_stone' (product_template._compute_diamond_jewellery_prices), so the
 # sale price is the stone converted straight to EGP.
 
+
 def _center_stone(stone_prices_usd, fx=48.0, min_sale_pct=0.9):
     return compute_diamond_jewellery_price(
         base_gold_price_21k_egp=4500.0,
-        gold_purity='21K',
+        gold_purity="21K",
         weight_g=0.0,
         stone_prices_usd=stone_prices_usd,
         exchange_rate_usd=fx,
@@ -285,11 +287,11 @@ def _center_stone(stone_prices_usd, fx=48.0, min_sale_pct=0.9):
 
 def test_center_stone_is_the_stone_converted_to_egp():
     r = _center_stone([1000.0], fx=48.0)
-    assert r['total_gold_cost_usd'] == 0.0
-    assert r['total_stones_cost_usd'] == 1000.0
-    assert r['ticket_price_usd'] == 1000.0
-    assert r['sale_price_usd'] == 1000.0
-    assert r['sale_price_egp'] == 48000.0
+    assert r["total_gold_cost_usd"] == 0.0
+    assert r["total_stones_cost_usd"] == 1000.0
+    assert r["ticket_price_usd"] == 1000.0
+    assert r["sale_price_usd"] == 1000.0
+    assert r["sale_price_egp"] == 48000.0
 
 
 def test_center_stone_ignores_gold_base_and_fee():
@@ -297,7 +299,7 @@ def test_center_stone_ignores_gold_base_and_fee():
     a = _center_stone([1000.0])
     b = compute_diamond_jewellery_price(
         base_gold_price_21k_egp=99999.0,
-        gold_purity='24K',
+        gold_purity="24K",
         weight_g=0.0,
         stone_prices_usd=[1000.0],
         exchange_rate_usd=48.0,
@@ -313,7 +315,7 @@ def test_center_stone_no_longer_applies_ticket_markup():
     """Old behaviour was stone x 2.8 x (1 - 0.5); the new one drops both."""
     old = compute_diamond_jewellery_price(
         base_gold_price_21k_egp=4500.0,
-        gold_purity='21K',
+        gold_purity="21K",
         weight_g=0.0,
         stone_prices_usd=[1000.0],
         exchange_rate_usd=48.0,
@@ -322,23 +324,23 @@ def test_center_stone_no_longer_applies_ticket_markup():
         ticket_discount=0.5,
         min_sale_pct=0.9,
     )
-    assert old['sale_price_egp'] == 67200.0
-    assert _center_stone([1000.0])['sale_price_egp'] == 48000.0
+    assert old["sale_price_egp"] == 67200.0
+    assert _center_stone([1000.0])["sale_price_egp"] == 48000.0
 
 
 def test_center_stone_sums_multiple_stone_rows():
     r = _center_stone([600.0, 400.25], fx=48.0)
-    assert r['total_stones_cost_usd'] == 1000.25
+    assert r["total_stones_cost_usd"] == 1000.25
     # 1000.25 x 48 = 48012.0 -> nearest 50
-    assert r['sale_price_egp'] == 48000.0
+    assert r["sale_price_egp"] == 48000.0
 
 
 def test_center_stone_floor_is_pct_of_sale():
     r = _center_stone([1000.0], fx=48.0, min_sale_pct=0.9)
-    assert r['min_sale_price_egp'] == 43200.0
+    assert r["min_sale_price_egp"] == 43200.0
 
 
 def test_center_stone_with_no_priced_stone_is_zero():
     r = _center_stone([])
-    assert r['sale_price_egp'] == 0.0
-    assert r['min_sale_price_egp'] == 0.0
+    assert r["sale_price_egp"] == 0.0
+    assert r["min_sale_price_egp"] == 0.0

@@ -12,15 +12,10 @@ class PosMakePayment(models.TransientModel):
     _inherit = "pos.make.payment"
 
     def check(self):
-        order = self.env["pos.order"].browse(
-            self.env.context.get("active_id", False)
-        )
+        order = self.env["pos.order"].browse(self.env.context.get("active_id", False))
         if not order:
             return super().check()
-        if (
-            not order.partner_id
-            and order.session_id.config_id.require_customer != "no"
-        ):
+        if not order.partner_id and order.session_id.config_id.require_customer != "no":
             raise UserError(
                 _(
                     "An anonymous order cannot be confirmed.\n"

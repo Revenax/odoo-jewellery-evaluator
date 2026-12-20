@@ -8,8 +8,8 @@ from . import controllers, models
 
 
 def post_init_hook(env):
-    setup_provider(env, 'kashier')
+    setup_provider(env, "kashier")
 
 
 def uninstall_hook(env):
-    reset_payment_provider(env, 'kashier')
+    reset_payment_provider(env, "kashier")

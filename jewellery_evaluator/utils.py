@@ -12,18 +12,27 @@ from decimal import ROUND_HALF_UP, Decimal
 # Bar markup tiers: (weight_g, config_param_suffix). Weight 1000 means 1000g+.
 BAR_TIER_WEIGHTS = [1, 2.5, 5, 10, 20, 31, 50, 100, 250, 500, 1000]
 BAR_TIER_PARAM_SUFFIXES = [
-    '1g', '2_5g', '5g', '10g', '20g', '31g', '50g', '100g', '250g', '500g', '1000g',
+    "1g",
+    "2_5g",
+    "5g",
+    "10g",
+    "20g",
+    "31g",
+    "50g",
+    "100g",
+    "250g",
+    "500g",
+    "1000g",
 ]
 # Fallback EGP/gram when config param is missing or zero (same order as tiers above).
-BAR_TIER_DEFAULT_MARKUP = [200.0, 200.0, 125.0,
-                           120.0, 120.0, 115.0, 100.0, 100.0, 80.0, 80.0, 80.0]
+BAR_TIER_DEFAULT_MARKUP = [200.0, 200.0, 125.0, 120.0, 120.0, 115.0, 100.0, 100.0, 80.0, 80.0, 80.0]
 
 # 1 (metric) carat = 0.2 grams.
-CARAT_TO_GRAM = Decimal('0.2')
+CARAT_TO_GRAM = Decimal("0.2")
 
 # Top-level material names used to build a printed line description
 # ("Gold / Coin" -> "Gold Coin"). Anything else is not ours to describe.
-JEWELLERY_MATERIALS = ('Gold', 'Diamond', 'Silver')
+JEWELLERY_MATERIALS = ("Gold", "Diamond", "Silver")
 
 # Carat precision: 6 decimals (0.000001 .. 9.999999 per stone). Melee carat is
 # entered as a TOTAL and divided by the stone count upstream, so the per-stone
@@ -32,7 +41,7 @@ JEWELLERY_MATERIALS = ('Gold', 'Diamond', 'Silver')
 CARAT_DECIMALS = 6
 CARAT_MIN = 0.000001
 CARAT_MAX = 9.999999
-_CARAT_QUANT = Decimal('0.000001')
+_CARAT_QUANT = Decimal("0.000001")
 
 # Gold purity factors, relative to 21K — which is what the price API quotes, so
 # 21K is the identity. 24K = 24/21 = 8/7 of 21K; 18K = 18/21 = 6/7 of 21K
@@ -40,9 +49,9 @@ _CARAT_QUANT = Decimal('0.000001')
 # truth: the gold, diamond and dashboard price paths all read this, so the
 # factors cannot drift apart.
 GOLD_PURITY_FACTORS = {
-    '24K': Decimal('8') / Decimal('7'),
-    '21K': Decimal('1'),
-    '18K': Decimal('6') / Decimal('7'),
+    "24K": Decimal("8") / Decimal("7"),
+    "21K": Decimal("1"),
+    "18K": Decimal("6") / Decimal("7"),
 }
 
 # A "unique jewellery piece" carries a serial SKU: PREFIX-NNNN with an optional
@@ -51,19 +60,18 @@ GOLD_PURITY_FACTORS = {
 # twin suffix is deliberately restricted to A/B so a 4-digit gram weight
 # (…-1000G) can't be mistaken for a serial. Used to scope the POS 0/1-inventory
 # rules (hide-when-sold, block re-sale, on-hand invariant) to unique pieces only.
-_SERIAL_SKU_RE = re.compile(r'-[0-9]{4}[AB]?$')
+_SERIAL_SKU_RE = re.compile(r"-[0-9]{4}[AB]?$")
 
 # The same pattern as a Postgres regex, for the partial UNIQUE index that stops
 # two concurrent syncs from both creating the same unique piece (see
 # ProductTemplate.init). Kept beside _SERIAL_SKU_RE so the two cannot drift.
-SERIAL_SKU_SQL_REGEX = '-[0-9]{4}[AB]?$'
+SERIAL_SKU_SQL_REGEX = "-[0-9]{4}[AB]?$"
 
 
 # Day names for NOTIFICATIONS. The POS day book renders Arabic (it mirrors the
 # paper ledger), but anything Pulse sends stays ASCII: a lock screen, an inbox
 # and a browser toast give no guarantee of correct RTL rendering or ordering.
-_EN_DAYS = ('Monday', 'Tuesday', 'Wednesday', 'Thursday',
-            'Friday', 'Saturday', 'Sunday')
+_EN_DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 
 def english_day_name(value) -> str:
@@ -77,7 +85,7 @@ def english_day_name(value) -> str:
             value = _date.fromisoformat(value.strip()[:10])
         return _EN_DAYS[value.weekday()]
     except (AttributeError, IndexError, TypeError, ValueError):
-        return ''
+        return ""
 
 
 def format_payment_summary(payments) -> str:
@@ -92,14 +100,14 @@ def format_payment_summary(payments) -> str:
     beside a refund total already stated positively reads as a mistake.
     """
     if not payments:
-        return ''
+        return ""
     totals: dict[str, float] = {}
     for entry in payments:
         try:
             name, amount = entry
         except (TypeError, ValueError):
             continue
-        name = (name or '').strip()
+        name = (name or "").strip()
         if not name:
             continue
         try:
@@ -107,12 +115,12 @@ def format_payment_summary(payments) -> str:
         except (TypeError, ValueError):
             totals.setdefault(name, 0.0)
     if not totals:
-        return ''
+        return ""
     if len(totals) == 1:
         return next(iter(totals))
     # Largest first: the dominant tender is what a reader wants up front.
     ordered = sorted(totals.items(), key=lambda kv: (-kv[1], kv[0]))
-    return ' + '.join(f'{name} {amount:,.0f}' for name, amount in ordered)
+    return " + ".join(f"{name} {amount:,.0f}" for name, amount in ordered)
 
 
 def invoice_print_units(display_type, quantity) -> int:
@@ -127,7 +135,7 @@ def invoice_print_units(display_type, quantity) -> int:
     Anything else prints once: a fractional quantity is a weight (sold by the
     gram), not a count of pieces, and section/note lines carry no product.
     """
-    if display_type != 'product':
+    if display_type != "product":
         return 1
     try:
         q = float(quantity or 0)
@@ -149,15 +157,15 @@ def format_invoice_weight(jewellery_type, weight_g) -> str:
     Returns text (not a float) precisely because a Float field always renders
     0.00 and can never express "nothing to say here".
     """
-    if jewellery_type == 'center_stone':
-        return ''
+    if jewellery_type == "center_stone":
+        return ""
     try:
         weight = float(weight_g or 0.0)
     except (TypeError, ValueError):
-        return ''
+        return ""
     if weight <= 0:
-        return ''
-    return f'{weight:.2f}'
+        return ""
+    return f"{weight:.2f}"
 
 
 def jewellery_line_description(category_complete_name) -> str | None:
@@ -175,13 +183,13 @@ def jewellery_line_description(category_complete_name) -> str | None:
     """
     if not category_complete_name or not isinstance(category_complete_name, str):
         return None
-    parts = [p.strip() for p in category_complete_name.split('/') if p.strip()]
+    parts = [p.strip() for p in category_complete_name.split("/") if p.strip()]
     if len(parts) < 2:
         return None
     material, shape = parts[-2], parts[-1]
     if material not in JEWELLERY_MATERIALS:
         return None
-    return f'{material} {shape}'
+    return f"{material} {shape}"
 
 
 def total_carat_for(carat_per_stone, quantity) -> float:
@@ -212,11 +220,11 @@ def gold_price_for_purity(base_gold_price_21k: float, purity: str) -> float:
     raising for an unusable base or an unknown purity, so a broken gold source
     surfaces as an obvious 0 on screen instead of an error page.
     """
-    factor = GOLD_PURITY_FACTORS.get((purity or '').strip().upper(), Decimal('0'))
+    factor = GOLD_PURITY_FACTORS.get((purity or "").strip().upper(), Decimal("0"))
     if factor <= 0 or base_gold_price_21k <= 0:
         return 0.0
     price = Decimal(str(base_gold_price_21k)) * factor
-    return float(price.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
+    return float(price.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 def is_serial_sku(code) -> bool:
@@ -235,9 +243,9 @@ def _get_markup_bars_by_weight(env, weight_g: float) -> float:
     """
     if weight_g <= 0:
         return 0.0
-    ICP = env['ir.config_parameter'].sudo()
+    ICP = env["ir.config_parameter"].sudo()
     if weight_g >= 1000:
-        raw = ICP.get_param('jewellery_evaluator.markup_bars_1000g', '0.0')
+        raw = ICP.get_param("jewellery_evaluator.markup_bars_1000g", "0.0")
         try:
             val = float(raw)
         except (TypeError, ValueError):
@@ -254,8 +262,8 @@ def _get_markup_bars_by_weight(env, weight_g: float) -> float:
             best_dist = d
             best_weight = w
     idx = BAR_TIER_WEIGHTS.index(best_weight)
-    param_key = f'jewellery_evaluator.markup_bars_{BAR_TIER_PARAM_SUFFIXES[idx]}'
-    raw_value = ICP.get_param(param_key, '0.0')
+    param_key = f"jewellery_evaluator.markup_bars_{BAR_TIER_PARAM_SUFFIXES[idx]}"
+    raw_value = ICP.get_param(param_key, "0.0")
     try:
         val = float(raw_value)
     except (TypeError, ValueError):
@@ -265,8 +273,10 @@ def _get_markup_bars_by_weight(env, weight_g: float) -> float:
 
 def get_silver_markup_per_gram(env) -> float:
     """Read silver markup per gram from system parameters."""
-    raw = env['ir.config_parameter'].sudo().get_param(
-        'jewellery_evaluator.silver_markup_per_gram', '0.0'
+    raw = (
+        env["ir.config_parameter"]
+        .sudo()
+        .get_param("jewellery_evaluator.silver_markup_per_gram", "0.0")
     )
     try:
         return float(raw)
@@ -279,8 +289,10 @@ def get_silver_min_markup_per_gram(env) -> float:
 
     0 (the default) means 'auto' — the floor falls back to 70% of the making fee.
     """
-    raw = env['ir.config_parameter'].sudo().get_param(
-        'jewellery_evaluator.silver_markup_per_gram_min', '0.0'
+    raw = (
+        env["ir.config_parameter"]
+        .sudo()
+        .get_param("jewellery_evaluator.silver_markup_per_gram_min", "0.0")
     )
     try:
         return max(0.0, float(raw))
@@ -296,9 +308,11 @@ def get_min_markup_per_gram(env, gold_type: str) -> float:
     0. 0 (the default) means 'auto' — the floor falls back to 70% of the making
     fee, so behaviour is unchanged until a minimum is configured.
     """
-    if gold_type in ('jewellery_local', 'jewellery_foreign'):
-        raw = env['ir.config_parameter'].sudo().get_param(
-            f'jewellery_evaluator.markup_{gold_type}_min', '0.0'
+    if gold_type in ("jewellery_local", "jewellery_foreign"):
+        raw = (
+            env["ir.config_parameter"]
+            .sudo()
+            .get_param(f"jewellery_evaluator.markup_{gold_type}_min", "0.0")
         )
         try:
             return max(0.0, float(raw))
@@ -325,13 +339,13 @@ def get_markup_per_gram(env, gold_type: str, weight_g=None) -> float:
     if not gold_type:
         return 0.0
 
-    if gold_type == 'bars':
+    if gold_type == "bars":
         if weight_g is None or weight_g <= 0:
             return 0.0
         return _get_markup_bars_by_weight(env, weight_g)
 
-    param_key = f'jewellery_evaluator.markup_{gold_type}'
-    raw_value = env['ir.config_parameter'].sudo().get_param(param_key, '0.0')
+    param_key = f"jewellery_evaluator.markup_{gold_type}"
+    raw_value = env["ir.config_parameter"].sudo().get_param(param_key, "0.0")
     try:
         return float(raw_value)
     except (TypeError, ValueError):
@@ -359,17 +373,16 @@ def parse_gold_price_with_regex(text: str, pattern: str) -> float:
             valid positive number.
     """
     if not pattern or not pattern.strip():
-        raise ValueError('Gold 21K regex formula is empty.')
+        raise ValueError("Gold 21K regex formula is empty.")
 
     try:
         compiled = re.compile(pattern)
     except re.error as e:
-        raise ValueError(f'Invalid Gold 21K regex formula: {e}') from e
+        raise ValueError(f"Invalid Gold 21K regex formula: {e}") from e
 
     match = compiled.search(text)
     if not match:
-        raise ValueError(
-            'Price not found in API response (regex did not match).')
+        raise ValueError("Price not found in API response (regex did not match).")
 
     if match.groups():
         extracted = match.group(1).strip()
@@ -377,23 +390,20 @@ def parse_gold_price_with_regex(text: str, pattern: str) -> float:
         extracted = match.group(0).strip()
 
     if not extracted:
-        raise ValueError('Price not found in API response (empty match).')
+        raise ValueError("Price not found in API response (empty match).")
 
     # Allow digits and one decimal point; strip other characters for localization
-    normalized = re.sub(r'[^\d.]', '', extracted)
+    normalized = re.sub(r"[^\d.]", "", extracted)
     if not normalized:
-        raise ValueError(
-            f'Extracted value is not a valid number: {extracted!r}')
+        raise ValueError(f"Extracted value is not a valid number: {extracted!r}")
 
     try:
         price = float(normalized)
     except ValueError as e:
-        raise ValueError(
-            f'Extracted value is not a valid number: {extracted!r}') from e
+        raise ValueError(f"Extracted value is not a valid number: {extracted!r}") from e
 
     if price <= 0:
-        raise ValueError(
-            f'Invalid price extracted: {price} (must be greater than 0).')
+        raise ValueError(f"Invalid price extracted: {price} (must be greater than 0).")
 
     return price
 
@@ -412,19 +422,17 @@ def parse_silver_price_text(text: str) -> float:
         ValueError: When the text is empty or no positive number can be parsed.
     """
     if not text or not text.strip():
-        raise ValueError('Silver price cell is empty.')
-    cleaned = text.strip().replace(',', '')
-    match = re.search(r'\d+(?:\.\d+)?', cleaned)
+        raise ValueError("Silver price cell is empty.")
+    cleaned = text.strip().replace(",", "")
+    match = re.search(r"\d+(?:\.\d+)?", cleaned)
     if not match:
-        raise ValueError(f'No numeric value found in silver price cell: {text!r}')
+        raise ValueError(f"No numeric value found in silver price cell: {text!r}")
     try:
         price = float(match.group(0))
     except ValueError as e:
-        raise ValueError(
-            f'Silver price cell did not parse as a number: {text!r}') from e
+        raise ValueError(f"Silver price cell did not parse as a number: {text!r}") from e
     if price <= 0:
-        raise ValueError(
-            f'Invalid silver price: {price} (must be greater than 0).')
+        raise ValueError(f"Invalid silver price: {price} (must be greater than 0).")
     return price
 
 
@@ -453,18 +461,17 @@ def compute_gold_product_price(
             - sale_price: Sale price (cost + markup), rounded to nearest 50
             - min_sale_price: Minimum sale price (the floor), rounded to nearest 50
     """
-    purity_factor = GOLD_PURITY_FACTORS.get(purity, Decimal('0'))
+    purity_factor = GOLD_PURITY_FACTORS.get(purity, Decimal("0"))
     if purity_factor <= 0:
-        raise ValueError(f'Invalid purity: {purity}')
+        raise ValueError(f"Invalid purity: {purity}")
 
     # Validate inputs
     if weight_g <= 0:
-        raise ValueError(f'Weight must be greater than 0, got: {weight_g}')
+        raise ValueError(f"Weight must be greater than 0, got: {weight_g}")
     if base_gold_price_21k <= 0:
-        raise ValueError(
-            f'Base gold price must be greater than 0, got: {base_gold_price_21k}')
+        raise ValueError(f"Base gold price must be greater than 0, got: {base_gold_price_21k}")
     if markup_per_gram < 0:
-        raise ValueError(f'Markup cannot be negative, got: {markup_per_gram}')
+        raise ValueError(f"Markup cannot be negative, got: {markup_per_gram}")
 
     # Use Decimal for precise calculations
     weight = Decimal(str(weight_g))
@@ -473,38 +480,30 @@ def compute_gold_product_price(
 
     # Calculate cost: (21K price from API) × purity_factor × weight
     adjusted_gold_price = base_price * purity_factor
-    cost = (adjusted_gold_price * weight).quantize(
-        Decimal('0.01'), rounding=ROUND_HALF_UP
-    )
+    cost = (adjusted_gold_price * weight).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     # Calculate markup total: markup × weight
-    markup_total = (markup * weight).quantize(
-        Decimal('0.01'), rounding=ROUND_HALF_UP
-    )
+    markup_total = (markup * weight).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     # Calculate sale price: cost + markup_total
-    sale_price = (cost + markup_total).quantize(
-        Decimal('0.01'), rounding=ROUND_HALF_UP
-    )
+    sale_price = (cost + markup_total).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     # Minimum sale price (the floor). If a minimum making fee per gram is
     # configured (> 0), the floor is cost + (min_making_fee × weight); otherwise
     # fall back to the legacy 70%-of-making-fee rule.
     if min_markup_per_gram and min_markup_per_gram > 0:
         min_markup_total = (Decimal(str(min_markup_per_gram)) * weight).quantize(
-            Decimal('0.01'), rounding=ROUND_HALF_UP
+            Decimal("0.01"), rounding=ROUND_HALF_UP
         )
     else:
-        min_markup_total = markup_total * Decimal('0.7')
-    min_sale_price = (cost + min_markup_total).quantize(
-        Decimal('0.01'), rounding=ROUND_HALF_UP
-    )
+        min_markup_total = markup_total * Decimal("0.7")
+    min_sale_price = (cost + min_markup_total).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     # Round ONLY the sale price to the nearest 50. Cost and the minimum sale
     # price keep their exact (0.01) values — never rounded to 50.
-    round_to_50 = Decimal('50')
+    round_to_50 = Decimal("50")
     sale_price = (sale_price / round_to_50).quantize(
-        Decimal('1'), rounding=ROUND_HALF_UP
+        Decimal("1"), rounding=ROUND_HALF_UP
     ) * round_to_50
 
     return (float(cost), float(sale_price), float(min_sale_price))
@@ -512,8 +511,10 @@ def compute_gold_product_price(
 
 def _get_diamond_config_float(env, param_suffix: str, default: float) -> float:
     """Read a single float config parameter for diamond jewellery, falling back to *default*."""
-    raw = env['ir.config_parameter'].sudo().get_param(
-        f'jewellery_evaluator.{param_suffix}', str(default)
+    raw = (
+        env["ir.config_parameter"]
+        .sudo()
+        .get_param(f"jewellery_evaluator.{param_suffix}", str(default))
     )
     try:
         return float(raw)
@@ -526,15 +527,15 @@ def _get_diamond_config_float(env, param_suffix: str, default: float) -> float:
 # Tier 5 applies to all stones >= 0.200 ct (unlimited)
 _STONE_TIERS = [
     # Tier 1: 0.001–0.089 ct @ $800/ct
-    (0.001, 0.089, 'diamond_stone_tier_1_usd', 800.0),
+    (0.001, 0.089, "diamond_stone_tier_1_usd", 800.0),
     # Tier 2: 0.090–0.109 ct @ $950/ct
-    (0.090, 0.109, 'diamond_stone_tier_2_usd', 950.0),
+    (0.090, 0.109, "diamond_stone_tier_2_usd", 950.0),
     # Tier 3: 0.110–0.149 ct @ $1100/ct
-    (0.110, 0.149, 'diamond_stone_tier_3_usd', 1100.0),
+    (0.110, 0.149, "diamond_stone_tier_3_usd", 1100.0),
     # Tier 4: 0.150–0.199 ct @ $1250/ct
-    (0.150, 0.199, 'diamond_stone_tier_4_usd', 1250.0),
+    (0.150, 0.199, "diamond_stone_tier_4_usd", 1250.0),
     # Tier 5: 0.200 ct and above @ $1350/ct (unlimited)
-    (0.200, 7.0, 'diamond_stone_tier_5_usd', 1350.0),
+    (0.200, 7.0, "diamond_stone_tier_5_usd", 1350.0),
 ]
 
 
@@ -562,7 +563,7 @@ def get_stone_tier_price(env, carat: float) -> float:
             price_per_carat = _get_diamond_config_float(env, param, default)
             # Multiply per-carat price by actual carat weight
             adjusted_price = (Decimal(str(price_per_carat)) * Decimal(str(carat))).quantize(
-                Decimal('0.01'), rounding=ROUND_HALF_UP
+                Decimal("0.01"), rounding=ROUND_HALF_UP
             )
             return float(adjusted_price)
     # Should never reach here with valid carat (constraints ensure 0.001–7.0)
@@ -578,40 +579,71 @@ RAP_MIN_CARAT = 0.25
 
 # (lo_inclusive, hi_inclusive, bucket_key, grouped_format)
 _RAP_BUCKETS = [
-    (0.230, 0.299, '0.23-0.29', True),
-    (0.300, 0.399, '0.30-0.39', False),
-    (0.400, 0.499, '0.40-0.49', False),
-    (0.500, 0.699, '0.50-0.69', False),
-    (0.700, 0.899, '0.70-0.89', False),
-    (0.900, 0.999, '0.90-0.99', False),
-    (1.000, 1.499, '1.00-1.49', False),
-    (1.500, 1.999, '1.50-1.99', False),
-    (2.000, 2.999, '2.00-2.99', False),
-    (3.000, 3.999, '3.00-3.99', False),
-    (4.000, 4.999, '4.00-4.99', False),
-    (5.000, 9.999, '5.00-5.99', False),   # 6.00-9.99 ct fall into the 5-5.99 sheet
-    (10.000, 99.0, '10.00-10.99', False),
+    (0.230, 0.299, "0.23-0.29", True),
+    (0.300, 0.399, "0.30-0.39", False),
+    (0.400, 0.499, "0.40-0.49", False),
+    (0.500, 0.699, "0.50-0.69", False),
+    (0.700, 0.899, "0.70-0.89", False),
+    (0.900, 0.999, "0.90-0.99", False),
+    (1.000, 1.499, "1.00-1.49", False),
+    (1.500, 1.999, "1.50-1.99", False),
+    (2.000, 2.999, "2.00-2.99", False),
+    (3.000, 3.999, "3.00-3.99", False),
+    (4.000, 4.999, "4.00-4.99", False),
+    (5.000, 9.999, "5.00-5.99", False),  # 6.00-9.99 ct fall into the 5-5.99 sheet
+    (10.000, 99.0, "10.00-10.99", False),
 ]
 
 # Stone clarity (LC/P1-P3) -> Rap column. Full (>= 0.30) vs grouped (0.23-0.29).
 _RAP_CLARITY_FULL = {
-    'LC': 'IF', 'VVS1': 'VVS1', 'VVS2': 'VVS2', 'VS1': 'VS1', 'VS2': 'VS2',
-    'SI1': 'SI1', 'SI2': 'SI2', 'SI3': 'SI3',
-    'P1': 'I1', 'P2': 'I2', 'P3': 'I3', 'I1': 'I1', 'I2': 'I2', 'I3': 'I3',
+    "LC": "IF",
+    "VVS1": "VVS1",
+    "VVS2": "VVS2",
+    "VS1": "VS1",
+    "VS2": "VS2",
+    "SI1": "SI1",
+    "SI2": "SI2",
+    "SI3": "SI3",
+    "P1": "I1",
+    "P2": "I2",
+    "P3": "I3",
+    "I1": "I1",
+    "I2": "I2",
+    "I3": "I3",
 }
 _RAP_CLARITY_GROUP = {
-    'LC': 'IF-VVS', 'VVS1': 'IF-VVS', 'VVS2': 'IF-VVS', 'VS1': 'VS', 'VS2': 'VS',
-    'SI1': 'SI1', 'SI2': 'SI2', 'SI3': 'SI3',
-    'P1': 'I1', 'P2': 'I2', 'P3': 'I3', 'I1': 'I1', 'I2': 'I2', 'I3': 'I3',
+    "LC": "IF-VVS",
+    "VVS1": "IF-VVS",
+    "VVS2": "IF-VVS",
+    "VS1": "VS",
+    "VS2": "VS",
+    "SI1": "SI1",
+    "SI2": "SI2",
+    "SI3": "SI3",
+    "P1": "I1",
+    "P2": "I2",
+    "P3": "I3",
+    "I1": "I1",
+    "I2": "I2",
+    "I3": "I3",
 }
 # Stone colour -> grouped row (full uses the colour letter itself, N -> M).
 _RAP_COLOUR_GROUP = {
-    'D': 'DF', 'E': 'DF', 'F': 'DF', 'G': 'GH', 'H': 'GH',
-    'I': 'IJ', 'J': 'IJ', 'K': 'KL', 'L': 'KL', 'M': 'MN', 'N': 'MN',
+    "D": "DF",
+    "E": "DF",
+    "F": "DF",
+    "G": "GH",
+    "H": "GH",
+    "I": "IJ",
+    "J": "IJ",
+    "K": "KL",
+    "L": "KL",
+    "M": "MN",
+    "N": "MN",
 }
 # A tuple (not a string) so membership is exact: '' / 'N' are NOT in it and fall
 # to the 'M' row, whereas '' in 'DEFGHIJKLM' (substring) is wrongly True.
-_RAP_FULL_COLOURS = ('D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M')
+_RAP_FULL_COLOURS = ("D", "E", "F", "G", "H", "I", "J", "K", "L", "M")
 
 
 def rap_bucket_for_carat(carat: float):
@@ -631,42 +663,46 @@ def rap_keys(colour: str, clarity: str, grouped: bool):
     Real, gradable values keep their true mapping: colour 'N' -> 'M' row, 'N'/'P3'
     stay at the bottom; only a value that isn't a real grade takes the max default.
     """
-    colour = (colour or '').upper()
-    clarity = (clarity or '').upper()
+    colour = (colour or "").upper()
+    clarity = (clarity or "").upper()
     if grouped:
         return (
-            _RAP_COLOUR_GROUP.get(colour, 'DF'),        # missing colour -> best (max) row
-            _RAP_CLARITY_GROUP.get(clarity, 'IF-VVS'),  # missing clarity -> best (max) col
+            _RAP_COLOUR_GROUP.get(colour, "DF"),  # missing colour -> best (max) row
+            _RAP_CLARITY_GROUP.get(clarity, "IF-VVS"),  # missing clarity -> best (max) col
         )
     if colour in _RAP_FULL_COLOURS:
         row = colour
-    elif colour == 'N':
-        row = 'M'                                       # 'N' is a real low grade -> M row
+    elif colour == "N":
+        row = "M"  # 'N' is a real low grade -> M row
     else:
-        row = 'D'                                       # missing colour -> best (max) row
-    return row, _RAP_CLARITY_FULL.get(clarity, 'IF')    # missing clarity -> best (max) col
+        row = "D"  # missing colour -> best (max) row
+    return row, _RAP_CLARITY_FULL.get(clarity, "IF")  # missing clarity -> best (max) col
 
 
 def _rap_grid(env, sheet: str) -> dict:
-    return _rap_json(env, f'jewellery_evaluator.diamond_rap_{sheet}')
+    return _rap_json(env, f"jewellery_evaluator.diamond_rap_{sheet}")
 
 
 def _rap_disc_grid(env, sheet: str) -> dict:
     """Per-cell discount grid (percent 0..100), parallel to the list grid."""
-    return _rap_json(env, f'jewellery_evaluator.diamond_rap_{sheet}_disc')
+    return _rap_json(env, f"jewellery_evaluator.diamond_rap_{sheet}_disc")
 
 
 def _rap_json(env, param: str) -> dict:
-    raw = env['ir.config_parameter'].sudo().get_param(param)
+    raw = env["ir.config_parameter"].sudo().get_param(param)
     try:
-        grid = json.loads(raw or '{}')
+        grid = json.loads(raw or "{}")
         return grid if isinstance(grid, dict) else {}
     except (TypeError, ValueError):
         return {}
 
 
 def rap_stone_price_usd(
-    env, shape: str, carat: float, colour: str, clarity: str,
+    env,
+    shape: str,
+    carat: float,
+    colour: str,
+    clarity: str,
     discount_pct: float | None = None,
 ) -> float | None:
     """Per-stone (one unit) NET USD from the Rap grid, or None if no usable cell.
@@ -677,7 +713,7 @@ def rap_stone_price_usd(
     fancy grid. ``discount_pct`` (0..100), when given, replaces the per-cell
     discount (Center Stones price from the raw list with their own size bands).
     """
-    sheet = 'round' if shape == 'Round' else 'fancy'
+    sheet = "round" if shape == "Round" else "fancy"
     bucket, grouped = rap_bucket_for_carat(carat)
     if not bucket:
         return None
@@ -690,7 +726,8 @@ def rap_stone_price_usd(
     if cell <= 0:
         return None
     disc_cell = (
-        discount_pct if discount_pct is not None
+        discount_pct
+        if discount_pct is not None
         else (_rap_disc_grid(env, sheet).get(bucket) or {}).get(row, {}).get(col)
     )
     try:
@@ -698,10 +735,12 @@ def rap_stone_price_usd(
     except (TypeError, ValueError):
         disc = 0.0
     price = (
-        Decimal(str(cell)) * Decimal('100') * Decimal(str(carat))
-        * (Decimal('1') - Decimal(str(disc)) / Decimal('100'))
+        Decimal(str(cell))
+        * Decimal("100")
+        * Decimal(str(carat))
+        * (Decimal("1") - Decimal(str(disc)) / Decimal("100"))
     )
-    return float(price.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
+    return float(price.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 # Center Stone (loose diamond) discount off the RAW Rap list, by per-stone carat
@@ -725,7 +764,12 @@ def center_stone_rap_discount_pct(carat: float) -> float | None:
 
 
 def get_stone_price_usd(
-    env, shape: str, carat: float, colour: str, clarity: str, center_stone: bool = False,
+    env,
+    shape: str,
+    carat: float,
+    colour: str,
+    clarity: str,
+    center_stone: bool = False,
 ) -> float:
     """Per-stone (one unit) USD. Routes: < 0.25 ct -> 5 tiers; >= 0.25 ct -> Rap
     grid, falling back to the tier price when the grid has no cell (never zero).
@@ -777,11 +821,11 @@ def compute_diamond_jewellery_price(
         dict with keys: total_gold_cost_usd, total_stones_cost_usd,
         ticket_price_usd, sale_price_usd, sale_price_egp.
     """
-    purity_factor = GOLD_PURITY_FACTORS.get(gold_purity, Decimal('0'))
+    purity_factor = GOLD_PURITY_FACTORS.get(gold_purity, Decimal("0"))
     if purity_factor <= 0:
-        raise ValueError(f'Unsupported gold purity: {gold_purity!r}')
+        raise ValueError(f"Unsupported gold purity: {gold_purity!r}")
     if exchange_rate_usd <= 0:
-        raise ValueError('Exchange rate must be greater than 0.')
+        raise ValueError("Exchange rate must be greater than 0.")
 
     base = Decimal(str(base_gold_price_21k_egp))
     rate = Decimal(str(exchange_rate_usd))
@@ -791,22 +835,19 @@ def compute_diamond_jewellery_price(
     gold_price_per_gram_usd = (base * purity_factor) / rate
     total_gold_cost_usd = (gold_price_per_gram_usd + fee) * wt
 
-    total_stones_cost_usd = sum(
-        (Decimal(str(p)) for p in stone_prices_usd), Decimal('0')
-    )
+    total_stones_cost_usd = sum((Decimal(str(p)) for p in stone_prices_usd), Decimal("0"))
 
     multiplier = Decimal(str(ticket_multiplier))
     discount = Decimal(str(ticket_discount))
 
-    ticket_price_usd = (total_gold_cost_usd +
-                        total_stones_cost_usd) * multiplier
-    sale_price_usd = ticket_price_usd * (Decimal('1') - discount)
+    ticket_price_usd = (total_gold_cost_usd + total_stones_cost_usd) * multiplier
+    sale_price_usd = ticket_price_usd * (Decimal("1") - discount)
     sale_price_egp = sale_price_usd * rate
 
-    two_dp = Decimal('0.01')
-    round_to_50 = Decimal('50')
+    two_dp = Decimal("0.01")
+    round_to_50 = Decimal("50")
     sale_price_egp = (sale_price_egp / round_to_50).quantize(
-        Decimal('1'), rounding=ROUND_HALF_UP
+        Decimal("1"), rounding=ROUND_HALF_UP
     ) * round_to_50
 
     # Minimum sale price (the POS floor) = a configurable share of the sale
@@ -816,19 +857,19 @@ def compute_diamond_jewellery_price(
     # min-sale-price convention.
     min_pct = Decimal(str(min_sale_pct))
     if min_pct > 0:
-        min_sale_price_egp = (sale_price_egp * min_pct).quantize(
-            two_dp, rounding=ROUND_HALF_UP
-        )
+        min_sale_price_egp = (sale_price_egp * min_pct).quantize(two_dp, rounding=ROUND_HALF_UP)
     else:
-        min_sale_price_egp = Decimal('0')
+        min_sale_price_egp = Decimal("0")
 
     return {
-        'total_gold_cost_usd':   float(total_gold_cost_usd.quantize(two_dp, rounding=ROUND_HALF_UP)),
-        'total_stones_cost_usd': float(total_stones_cost_usd.quantize(two_dp, rounding=ROUND_HALF_UP)),
-        'ticket_price_usd':      float(ticket_price_usd.quantize(two_dp, rounding=ROUND_HALF_UP)),
-        'sale_price_usd':        float(sale_price_usd.quantize(two_dp, rounding=ROUND_HALF_UP)),
-        'sale_price_egp':        float(sale_price_egp),
-        'min_sale_price_egp':    float(min_sale_price_egp),
+        "total_gold_cost_usd": float(total_gold_cost_usd.quantize(two_dp, rounding=ROUND_HALF_UP)),
+        "total_stones_cost_usd": float(
+            total_stones_cost_usd.quantize(two_dp, rounding=ROUND_HALF_UP)
+        ),
+        "ticket_price_usd": float(ticket_price_usd.quantize(two_dp, rounding=ROUND_HALF_UP)),
+        "sale_price_usd": float(sale_price_usd.quantize(two_dp, rounding=ROUND_HALF_UP)),
+        "sale_price_egp": float(sale_price_egp),
+        "min_sale_price_egp": float(min_sale_price_egp),
     }
 
 
@@ -858,51 +899,43 @@ def compute_silver_product_price(
             - min_sale_price: the floor, rounded to nearest 50
     """
     if weight_g <= 0:
-        raise ValueError(f'Weight must be greater than 0, got: {weight_g}')
+        raise ValueError(f"Weight must be greater than 0, got: {weight_g}")
     if base_silver_999_per_gram <= 0:
         raise ValueError(
-            'Base silver 999 price per gram must be greater than 0, '
-            f'got: {base_silver_999_per_gram}'
+            "Base silver 999 price per gram must be greater than 0, "
+            f"got: {base_silver_999_per_gram}"
         )
     if markup_per_gram < 0:
-        raise ValueError(f'Markup cannot be negative, got: {markup_per_gram}')
+        raise ValueError(f"Markup cannot be negative, got: {markup_per_gram}")
 
     weight = Decimal(str(weight_g))
     base_price = Decimal(str(base_silver_999_per_gram))
     markup = Decimal(str(markup_per_gram))
 
-    cost = (base_price * weight).quantize(
-        Decimal('0.01'), rounding=ROUND_HALF_UP
-    )
-    markup_total = (markup * weight).quantize(
-        Decimal('0.01'), rounding=ROUND_HALF_UP
-    )
-    sale_price = (cost + markup_total).quantize(
-        Decimal('0.01'), rounding=ROUND_HALF_UP
-    )
+    cost = (base_price * weight).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    markup_total = (markup * weight).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    sale_price = (cost + markup_total).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     if min_markup_per_gram and min_markup_per_gram > 0:
         min_markup_total = (Decimal(str(min_markup_per_gram)) * weight).quantize(
-            Decimal('0.01'), rounding=ROUND_HALF_UP
+            Decimal("0.01"), rounding=ROUND_HALF_UP
         )
     else:
-        min_markup_total = markup_total * Decimal('0.7')
-    min_sale_price = (cost + min_markup_total).quantize(
-        Decimal('0.01'), rounding=ROUND_HALF_UP
-    )
+        min_markup_total = markup_total * Decimal("0.7")
+    min_sale_price = (cost + min_markup_total).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     # Round ONLY the sale price to the nearest 50; cost and the minimum sale
     # price keep their exact (0.01) values.
-    round_to_50 = Decimal('50')
+    round_to_50 = Decimal("50")
     sale_price = (sale_price / round_to_50).quantize(
-        Decimal('1'), rounding=ROUND_HALF_UP
+        Decimal("1"), rounding=ROUND_HALF_UP
     ) * round_to_50
 
     return (float(cost), float(sale_price), float(min_sale_price))
 
 
-STONE_KIND_DIAMOND = 'diamond'
-STONE_KIND_PEARL = 'pearl'
-PEARL_COLORS = ('White', 'Cream', 'Pink', 'Golden', 'Black', 'Grey', 'Multicolour')
+STONE_KIND_DIAMOND = "diamond"
+STONE_KIND_PEARL = "pearl"
+PEARL_COLORS = ("White", "Cream", "Pink", "Golden", "Black", "Grey", "Multicolour")
 
 
 def split_stone_weights(stones: list[dict]) -> tuple[float, float]:
@@ -912,11 +945,16 @@ def split_stone_weights(stones: list[dict]) -> tuple[float, float]:
     total in grams (``weight_g``) and its carat is ignored. A row without a
     ``kind`` is a diamond: every stone registered before pearls existed.
     """
-    diamonds = [(s.get('carat') or 0, s.get('quantity') or 1)
-                for s in stones if (s.get('kind') or STONE_KIND_DIAMOND) != STONE_KIND_PEARL]
-    pearl = sum((Decimal(str(s.get('weight_g') or 0))
-                 for s in stones if s.get('kind') == STONE_KIND_PEARL), Decimal('0'))
-    pearl_g = float(pearl.quantize(Decimal('0.001'), rounding=ROUND_HALF_UP))
+    diamonds = [
+        (s.get("carat") or 0, s.get("quantity") or 1)
+        for s in stones
+        if (s.get("kind") or STONE_KIND_DIAMOND) != STONE_KIND_PEARL
+    ]
+    pearl = sum(
+        (Decimal(str(s.get("weight_g") or 0)) for s in stones if s.get("kind") == STONE_KIND_PEARL),
+        Decimal("0"),
+    )
+    pearl_g = float(pearl.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP))
     return compute_diamond_weight_g(diamonds), pearl_g
 
 
@@ -924,12 +962,14 @@ def format_pearl_note(stones: list[dict]) -> str:
     """Invoice note for the pearl rows: ``3 Pearls 4.20G`` (qty, total grams)."""
     parts = []
     for s in stones:
-        if s.get('kind') != STONE_KIND_PEARL:
+        if s.get("kind") != STONE_KIND_PEARL:
             continue
-        qty = int(s.get('quantity') or 1)
-        grams = Decimal(str(s.get('weight_g') or 0)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        qty = int(s.get("quantity") or 1)
+        grams = Decimal(str(s.get("weight_g") or 0)).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
         parts.append(f"{qty} {'Pearl' if qty == 1 else 'Pearls'} {grams}G")
-    return ' + '.join(parts)
+    return " + ".join(parts)
 
 
 def compute_diamond_weight_g(stone_carat_qty: list[tuple[float, int]]) -> float:
@@ -949,11 +989,9 @@ def compute_diamond_weight_g(stone_carat_qty: list[tuple[float, int]]) -> float:
     """
     total_carats = sum(
         (Decimal(str(carat)) * Decimal(str(qty)) for carat, qty in stone_carat_qty),
-        Decimal('0'),
+        Decimal("0"),
     )
-    grams = (total_carats * CARAT_TO_GRAM).quantize(
-        Decimal('0.001'), rounding=ROUND_HALF_UP
-    )
+    grams = (total_carats * CARAT_TO_GRAM).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
     return float(grams)
 
 
@@ -971,7 +1009,7 @@ def compute_weight_reading_g(gross_weight_g: float, ticket_weight_g: float) -> f
         float: weight reading in grams, rounded to 3 decimal places.
     """
     reading = (Decimal(str(gross_weight_g)) + Decimal(str(ticket_weight_g))).quantize(
-        Decimal('0.001'), rounding=ROUND_HALF_UP
+        Decimal("0.001"), rounding=ROUND_HALF_UP
     )
     return float(reading)
 
@@ -989,15 +1027,13 @@ def compute_sku_prefix(default_code: str | None) -> str:
         str: the prefix, or '' when default_code is empty.
     """
     if not default_code:
-        return ''
-    return default_code.split('-', 1)[0]
+        return ""
+    return default_code.split("-", 1)[0]
 
 
 def get_ticket_weight_g(env) -> float:
     """Read the per-piece ticket weight (grams) from system parameters."""
-    raw = env['ir.config_parameter'].sudo().get_param(
-        'jewellery_evaluator.ticket_weight_g', '0.06'
-    )
+    raw = env["ir.config_parameter"].sudo().get_param("jewellery_evaluator.ticket_weight_g", "0.06")
     try:
         return float(raw)
     except (TypeError, ValueError):
@@ -1060,17 +1096,17 @@ def format_carat(value: float) -> str:
 # Princess would collide with Pear and Radiant with Round, and Pear/Princess
 # BOTH occur in live data, so those two take a second letter.
 STONE_SHAPE_CODES = {
-    'Round': 'R',
-    'Oval': 'O',
-    'Marquise': 'M',
-    'Pear': 'P',
-    'Heart': 'H',
-    'Emerald': 'E',
-    'Princess': 'PR',
-    'Radiant': 'RA',
-    'Cushion': 'C',
-    'Triangle': 'T',
-    'Baguette': 'B',
+    "Round": "R",
+    "Oval": "O",
+    "Marquise": "M",
+    "Pear": "P",
+    "Heart": "H",
+    "Emerald": "E",
+    "Princess": "PR",
+    "Radiant": "RA",
+    "Cushion": "C",
+    "Triangle": "T",
+    "Baguette": "B",
 }
 
 
@@ -1097,12 +1133,13 @@ def format_diamond_note(stones: list[dict]) -> str:
 
 
 # Local price feed (price_feed/edahab_feed.py, served on 127.0.0.1:8075).
-DEFAULT_PRICE_FEED_URL = 'http://127.0.0.1:8075/prices'
+DEFAULT_PRICE_FEED_URL = "http://127.0.0.1:8075/prices"
 FEED_MAX_AGE_SECONDS = 1800  # older than this, the feed is down: use the stored price
 
 
-def price_from_feed(snapshot: dict, key: str, side: str = 'ask',
-                    max_age_seconds: float = FEED_MAX_AGE_SECONDS) -> float:
+def price_from_feed(
+    snapshot: dict, key: str, side: str = "ask", max_age_seconds: float = FEED_MAX_AGE_SECONDS
+) -> float:
     """Read one price from a price-feed snapshot.
 
     ``key`` is a metal block (``gold_21k``, ``silver_999`` …) read at ``side``
@@ -1112,24 +1149,24 @@ def price_from_feed(snapshot: dict, key: str, side: str = 'ask',
     pricing the catalogue from a dead feed.
     """
     if not isinstance(snapshot, dict):
-        raise ValueError('Price feed returned no snapshot')
-    age = snapshot.get('age_seconds')
+        raise ValueError("Price feed returned no snapshot")
+    age = snapshot.get("age_seconds")
     if age is None or float(age) > max_age_seconds:
-        raise ValueError(f'Price feed is stale (age {age}s, max {int(max_age_seconds)}s)')
-    if key == 'usd_egp':
-        raw = (snapshot.get('global_market') or {}).get('usd_egp')
+        raise ValueError(f"Price feed is stale (age {age}s, max {int(max_age_seconds)}s)")
+    if key == "usd_egp":
+        raw = (snapshot.get("global_market") or {}).get("usd_egp")
     else:
-        if side not in ('ask', 'bid'):
-            raise ValueError(f'Unknown price side {side!r}')
+        if side not in ("ask", "bid"):
+            raise ValueError(f"Unknown price side {side!r}")
         raw = (snapshot.get(key) or {}).get(side)
     if raw is None:
-        raise ValueError(f'Price feed has no {key} {side}')
+        raise ValueError(f"Price feed has no {key} {side}")
     try:
         value = float(raw)
     except (TypeError, ValueError):
-        raise ValueError(f'Price feed has no {key} {side}') from None
+        raise ValueError(f"Price feed has no {key} {side}") from None
     if value <= 0:
-        raise ValueError(f'Price feed {key} {side} is not positive: {value}')
+        raise ValueError(f"Price feed {key} {side} is not positive: {value}")
     return value
 
 
@@ -1139,8 +1176,8 @@ def apply_usd_markup(rate: float, markup: float) -> float:
     Owner decision 2026-11-01: diamonds, stone costs and the POS price board
     use the eDahab rate plus 2 %. A negative markup is treated as 0.
     """
-    value = Decimal(str(rate)) * (Decimal('1') + Decimal(str(max(markup, 0.0))))
-    return float(value.quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP))
+    value = Decimal(str(rate)) * (Decimal("1") + Decimal(str(max(markup, 0.0))))
+    return float(value.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
 
 
 def usd_rate_is_plausible(rate: float, last_good: float, max_jump: float) -> bool:
@@ -1175,11 +1212,11 @@ def fold_sold_state(movements: list) -> dict:
         if qty > 0 and (last_sale is None or (when is not None and when >= last_sale[0])):
             last_sale = (when, ref)
     if net > 0 and last_sale is not None:
-        return {'sold': True, 'sold_at': last_sale[0], 'sold_ref': last_sale[1]}
-    return {'sold': False, 'sold_at': None, 'sold_ref': None}
+        return {"sold": True, "sold_at": last_sale[0], "sold_ref": last_sale[1]}
+    return {"sold": False, "sold_at": None, "sold_ref": None}
 
 
-GOLD_JEWELLERY_TYPES = ('gold_local', 'gold_foreign', 'gold_bars')
+GOLD_JEWELLERY_TYPES = ("gold_local", "gold_foreign", "gold_bars")
 
 
 def inventory_cost_egp(
@@ -1206,20 +1243,20 @@ def inventory_cost_egp(
     price or USD rate where one is needed), so the caller keeps the old cost
     rather than writing a wrong 0.
     """
-    two_dp = Decimal('0.01')
-    if jewellery_type in GOLD_JEWELLERY_TYPES or jewellery_type == 'silver':
+    two_dp = Decimal("0.01")
+    if jewellery_type in GOLD_JEWELLERY_TYPES or jewellery_type == "silver":
         cost = Decimal(str(metal_cost_egp or 0))
         return float(cost.quantize(two_dp, rounding=ROUND_HALF_UP)) if cost > 0 else None
     # loose_pearl: no price yet, so no cost (keeps 0).
-    if jewellery_type not in ('diamond_jewellery', 'center_stone'):
+    if jewellery_type not in ("diamond_jewellery", "center_stone"):
         return None
     rate = Decimal(str(usd_rate or 0))
     stones = Decimal(str(stones_cost_usd or 0))
     if stones > 0 and rate <= 0:
         return None
     total = stones * rate
-    if jewellery_type == 'diamond_jewellery' and (gold_weight_g or 0) > 0:
-        per_gram = gold_price_for_purity(base_gold_price_21k, gold_purity or '')
+    if jewellery_type == "diamond_jewellery" and (gold_weight_g or 0) > 0:
+        per_gram = gold_price_for_purity(base_gold_price_21k, gold_purity or "")
         if per_gram <= 0:
             return None
         total += Decimal(str(per_gram)) * Decimal(str(gold_weight_g))
@@ -1229,7 +1266,7 @@ def inventory_cost_egp(
 
 
 # Gulf currencies pegged to the US dollar: units of the currency per 1 USD.
-USD_PEGS = {'USD': Decimal('1'), 'SAR': Decimal('3.75'), 'AED': Decimal('3.6725')}
+USD_PEGS = {"USD": Decimal("1"), "SAR": Decimal("3.75"), "AED": Decimal("3.6725")}
 
 
 def pegged_currency_rates(usd_egp: float) -> dict:
@@ -1241,7 +1278,7 @@ def pegged_currency_rates(usd_egp: float) -> dict:
     """
     usd = Decimal(str(usd_egp or 0))
     if usd <= 0:
-        raise ValueError(f'USD/EGP must be positive, got: {usd_egp}')
+        raise ValueError(f"USD/EGP must be positive, got: {usd_egp}")
     return {code: float(peg / usd) for code, peg in USD_PEGS.items()}
 
 
@@ -1249,12 +1286,13 @@ def pegged_currency_rates(usd_egp: float) -> dict:
 # currency, so gold and silver can be held and owed in grams (customer gold,
 # workshop gold) with amount_currency in grams and the EGP value following the
 # market. ISO codes are 3 letters, so these are private codes.
-GOLD_GRAM_CURRENCIES = {'G24': '24K', 'G21': '21K', 'G18': '18K'}
-SILVER_GRAM_CURRENCY = 'S99'
+GOLD_GRAM_CURRENCIES = {"G24": "24K", "G21": "21K", "G18": "18K"}
+SILVER_GRAM_CURRENCY = "S99"
 
 
-def metal_currency_rates(base_21k_egp: float | None = None,
-                         silver_999_egp: float | None = None) -> dict:
+def metal_currency_rates(
+    base_21k_egp: float | None = None, silver_999_egp: float | None = None
+) -> dict:
     """Odoo rates (grams per 1 EGP) for the metal currencies.
 
     Gold grams follow the 21K base the pricing uses, times the karat's purity
@@ -1278,37 +1316,57 @@ def metal_currency_rates(base_21k_egp: float | None = None,
 # the customer pays above the metal value is the making fee (the premium, for
 # bullion), kept apart per kind so its margin is visible on its own.
 GOLD_KARAT_ACCOUNTS = {
-    '24K': {'stock': '132111', 'income': '500111', 'expense': '400211'},
-    '21K': {'stock': '132112', 'income': '500112', 'expense': '400212'},
-    '18K': {'stock': '132113', 'income': '500113', 'expense': '400213'},
+    "24K": {"stock": "132111", "income": "500111", "expense": "400211"},
+    "21K": {"stock": "132112", "income": "500112", "expense": "400212"},
+    "18K": {"stock": "132113", "income": "500113", "expense": "400213"},
 }
-SILVER_ACCOUNTS = {'stock': '132103', 'income': '500105', 'expense': '400203'}
+SILVER_ACCOUNTS = {"stock": "132103", "income": "500105", "expense": "400203"}
 # Making fee per karat (2026-11-16): gold jewellery and the bullion premium.
 GOLD_MAKING_FEE_ACCOUNTS = {
-    '24K': {'jewellery': '500124', 'bullion': '500127'},
-    '21K': {'jewellery': '500125', 'bullion': '500128'},
-    '18K': {'jewellery': '500126', 'bullion': '500129'},
+    "24K": {"jewellery": "500124", "bullion": "500127"},
+    "21K": {"jewellery": "500125", "bullion": "500128"},
+    "18K": {"jewellery": "500126", "bullion": "500129"},
 }
-SILVER_MAKING_FEE_ACCOUNT = '500123'
+SILVER_MAKING_FEE_ACCOUNT = "500123"
 # Before the karat split every gold making fee went to these two; they keep
 # their history and receive nothing new.
-LEGACY_MAKING_FEE_ACCOUNTS = {'jewellery': '500121', 'bullion': '500122'}
+LEGACY_MAKING_FEE_ACCOUNTS = {"jewellery": "500121", "bullion": "500122"}
 ALL_MAKING_FEE_ACCOUNTS = (
     {c for fees in GOLD_MAKING_FEE_ACCOUNTS.values() for c in fees.values()}
-    | {SILVER_MAKING_FEE_ACCOUNT} | set(LEGACY_MAKING_FEE_ACCOUNTS.values()))
+    | {SILVER_MAKING_FEE_ACCOUNT}
+    | set(LEGACY_MAKING_FEE_ACCOUNTS.values())
+)
 # Every other gold account, one per karat. revaluation = where the nightly
 # re-mark of that karat's stock lands (its inventory account's stock
 # variation account; diamonds and silver keep 500102). The workshop and
 # customer-gold accounts are kept in grams (currency G24/G21/G18).
 GOLD_KARAT_OTHER_ACCOUNTS = {
-    '24K': {'revaluation': '500151', 'workshop_manufacturing': '132121', 'workshop_repair': '132131',
-            'owed_to_customers': '201041', 'manufacturing_loss': '400111', 'purity_difference': '400121'},
-    '21K': {'revaluation': '500152', 'workshop_manufacturing': '132122', 'workshop_repair': '132132',
-            'owed_to_customers': '201042', 'manufacturing_loss': '400112', 'purity_difference': '400122'},
-    '18K': {'revaluation': '500153', 'workshop_manufacturing': '132123', 'workshop_repair': '132133',
-            'owed_to_customers': '201043', 'manufacturing_loss': '400113', 'purity_difference': '400123'},
+    "24K": {
+        "revaluation": "500151",
+        "workshop_manufacturing": "132121",
+        "workshop_repair": "132131",
+        "owed_to_customers": "201041",
+        "manufacturing_loss": "400111",
+        "purity_difference": "400121",
+    },
+    "21K": {
+        "revaluation": "500152",
+        "workshop_manufacturing": "132122",
+        "workshop_repair": "132132",
+        "owed_to_customers": "201042",
+        "manufacturing_loss": "400112",
+        "purity_difference": "400122",
+    },
+    "18K": {
+        "revaluation": "500153",
+        "workshop_manufacturing": "132123",
+        "workshop_repair": "132133",
+        "owed_to_customers": "201043",
+        "manufacturing_loss": "400113",
+        "purity_difference": "400123",
+    },
 }
-GOLD_KARAT_CURRENCY = {'24K': 'G24', '21K': 'G21', '18K': 'G18'}
+GOLD_KARAT_CURRENCY = {"24K": "G24", "21K": "G21", "18K": "G18"}
 
 
 def jewellery_account_codes(jewellery_type: str | None, gold_purity: str | None) -> dict | None:
@@ -1318,13 +1376,13 @@ def jewellery_account_codes(jewellery_type: str | None, gold_purity: str | None)
     non-jewellery, or a gold piece whose karat has no accounts): the product
     category's accounts apply then.
     """
-    if jewellery_type == 'silver':
+    if jewellery_type == "silver":
         codes = dict(SILVER_ACCOUNTS)
-        codes['making_fee'] = SILVER_MAKING_FEE_ACCOUNT
+        codes["making_fee"] = SILVER_MAKING_FEE_ACCOUNT
     elif jewellery_type in GOLD_JEWELLERY_TYPES and gold_purity in GOLD_KARAT_ACCOUNTS:
         codes = dict(GOLD_KARAT_ACCOUNTS[gold_purity])
-        kind = 'bullion' if jewellery_type == 'gold_bars' else 'jewellery'
-        codes['making_fee'] = GOLD_MAKING_FEE_ACCOUNTS[gold_purity][kind]
+        kind = "bullion" if jewellery_type == "gold_bars" else "jewellery"
+        codes["making_fee"] = GOLD_MAKING_FEE_ACCOUNTS[gold_purity][kind]
     else:
         return None
     return codes
@@ -1338,8 +1396,8 @@ def making_fee_split(revenue: float, metal_cost: float) -> tuple[float, float]:
     value gives a negative making fee. Refunds carry negative amounts. With no
     known metal cost nothing is split: the whole revenue stays metal value.
     """
-    rev = Decimal(str(revenue or 0)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-    cost = Decimal(str(metal_cost or 0)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    rev = Decimal(str(revenue or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    cost = Decimal(str(metal_cost or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     if cost == 0:
         return float(rev), 0.0
     return float(cost), float(rev - cost)
@@ -1357,17 +1415,17 @@ def price_board(snapshot, sell: dict) -> dict:
     board = {}
     for key, value in sell.items():
         try:
-            if key == 'usd_egp':
-                buy = price_from_feed(snapshot, 'usd_egp')
+            if key == "usd_egp":
+                buy = price_from_feed(snapshot, "usd_egp")
             else:
-                buy = price_from_feed(snapshot, key, side='bid')
+                buy = price_from_feed(snapshot, key, side="bid")
         except ValueError:
             buy = None
-        board[key] = {'sell': value or None, 'buy': buy}
+        board[key] = {"sell": value or None, "buy": buy}
     return board
 
 
-_EG_MOBILE = re.compile(r'1[0125]\d{8}')
+_EG_MOBILE = re.compile(r"1[0125]\d{8}")
 
 
 def whatsapp_mobile(phone) -> str:
@@ -1377,14 +1435,14 @@ def whatsapp_mobile(phone) -> str:
     ``0020106...``, ``20106...``. Landlines (``02...``) and malformed numbers
     (wrong length, unknown operator prefix) return ``''`` so no message is attempted.
     """
-    digits = re.sub(r'\D', '', str(phone or ''))
-    for prefix in ('0020', '20', '0'):
-        if digits.startswith(prefix) and _EG_MOBILE.fullmatch(digits[len(prefix):]):
-            return '20' + digits[len(prefix):]
-    return '20' + digits if _EG_MOBILE.fullmatch(digits) else ''
+    digits = re.sub(r"\D", "", str(phone or ""))
+    for prefix in ("0020", "20", "0"):
+        if digits.startswith(prefix) and _EG_MOBILE.fullmatch(digits[len(prefix) :]):
+            return "20" + digits[len(prefix) :]
+    return "20" + digits if _EG_MOBILE.fullmatch(digits) else ""
 
 
-_ARABIC_DIGITS = str.maketrans('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789')
+_ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 
 
 def local_eg_phone(phone) -> str:
@@ -1395,29 +1453,34 @@ def local_eg_phone(phone) -> str:
     landline (foreign numbers, wrong length) is returned unchanged, so a number
     is never damaged by being "fixed".
     """
-    raw = str(phone or '')
-    digits = re.sub(r'\D', '', raw.translate(_ARABIC_DIGITS))
+    raw = str(phone or "")
+    digits = re.sub(r"\D", "", raw.translate(_ARABIC_DIGITS))
     if not digits:
         return raw
-    for prefix in ('0020', '20', '0', ''):
+    for prefix in ("0020", "20", "0", ""):
         if digits.startswith(prefix):
-            rest = digits[len(prefix):]
+            rest = digits[len(prefix) :]
             if _EG_MOBILE.fullmatch(rest):
-                return '0' + rest
-            if prefix in ('0020', '20', '0') and re.fullmatch(r'[2-9]\d{7,8}', rest) and not rest.startswith('1'):
-                return '0' + rest
+                return "0" + rest
+            if (
+                prefix in ("0020", "20", "0")
+                and re.fullmatch(r"[2-9]\d{7,8}", rest)
+                and not rest.startswith("1")
+            ):
+                return "0" + rest
     return raw
 
 
 def format_egp_amount(amount) -> str:
     """Thousands-separated EGP amount for customer messages: 13500 -> '13,500', 99.5 -> '99.50'."""
-    value = Decimal(str(amount or 0)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    value = Decimal(str(amount or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     if value == value.to_integral_value():
-        return f'{int(value):,}'
-    return f'{value:,.2f}'
+        return f"{int(value):,}"
+    return f"{value:,.2f}"
 
 
 # --- POS internal transfer ----------------------------------------------------
+
 
 def transfer_route(direction: str, here_id: int, party_id: int) -> tuple[int, int]:
     """(source, destination) location ids of a register transfer.
@@ -1425,11 +1488,11 @@ def transfer_route(direction: str, here_id: int, party_id: int) -> tuple[int, in
     ``send`` moves pieces from the register's own stock to the other party;
     ``receive`` brings them from the other party into the register's stock.
     """
-    if direction == 'send':
+    if direction == "send":
         return here_id, party_id
-    if direction == 'receive':
+    if direction == "receive":
         return party_id, here_id
-    raise ValueError(f'unknown transfer direction: {direction!r}')
+    raise ValueError(f"unknown transfer direction: {direction!r}")
 
 
 def transfer_totals(pieces: list[dict]) -> dict:
@@ -1438,20 +1501,30 @@ def transfer_totals(pieces: list[dict]) -> dict:
     Each piece: ``{qty, jewellery, net_gold, stones, reading}``; weights are per
     unit, so a bulk line of qty 3 counts three times.
     """
-    totals = {'pieces': len(pieces), 'units': 0.0,
-              'jewellery': 0.0, 'net_gold': 0.0, 'stones': 0.0, 'reading': 0.0}
+    totals = {
+        "pieces": len(pieces),
+        "units": 0.0,
+        "jewellery": 0.0,
+        "net_gold": 0.0,
+        "stones": 0.0,
+        "reading": 0.0,
+    }
     for piece in pieces:
-        qty = float(piece.get('qty') or 0)
-        totals['units'] += qty
-        for key in ('jewellery', 'net_gold', 'stones', 'reading'):
+        qty = float(piece.get("qty") or 0)
+        totals["units"] += qty
+        for key in ("jewellery", "net_gold", "stones", "reading"):
             totals[key] += qty * float(piece.get(key) or 0)
-    for key in ('units', 'jewellery', 'net_gold', 'stones', 'reading'):
+    for key in ("units", "jewellery", "net_gold", "stones", "reading"):
         totals[key] = round(totals[key], 3)
     return totals
 
 
-def acquisition_totals(lines: list[dict], stones: list[dict] | None = None,
-                       gold_price_21k: float = 0.0, usd_rate: float = 0.0) -> dict:
+def acquisition_totals(
+    lines: list[dict],
+    stones: list[dict] | None = None,
+    gold_price_21k: float = 0.0,
+    usd_rate: float = 0.0,
+) -> dict:
     """Totals of an Acquisition Order (AO).
 
     ``lines``: ``{karat, qty, grams, fee_per_gram}`` (one row per category /
@@ -1463,44 +1536,44 @@ def acquisition_totals(lines: list[dict], stones: list[dict] | None = None,
     USD, EGP at ``usd_rate``) and the grand total in EGP. Money is rounded to
     2 dp, grams to 3 dp, carats to 3 dp.
     """
-    grams = {'24K': Decimal('0'), '21K': Decimal('0'), '18K': Decimal('0')}
+    grams = {"24K": Decimal("0"), "21K": Decimal("0"), "18K": Decimal("0")}
     pieces = 0
-    fee = Decimal('0')
-    eq21 = Decimal('0')
+    fee = Decimal("0")
+    eq21 = Decimal("0")
     for line in lines:
-        karat = (line.get('karat') or '').strip().upper()
-        g = Decimal(str(line.get('grams') or 0))
-        if g < 0 or Decimal(str(line.get('fee_per_gram') or 0)) < 0:
-            raise ValueError('grams and making fee must not be negative')
-        pieces += int(line.get('qty') or 0)
-        fee += g * Decimal(str(line.get('fee_per_gram') or 0))
+        karat = (line.get("karat") or "").strip().upper()
+        g = Decimal(str(line.get("grams") or 0))
+        if g < 0 or Decimal(str(line.get("fee_per_gram") or 0)) < 0:
+            raise ValueError("grams and making fee must not be negative")
+        pieces += int(line.get("qty") or 0)
+        fee += g * Decimal(str(line.get("fee_per_gram") or 0))
         if karat in grams:
             grams[karat] += g
             eq21 += g * GOLD_PURITY_FACTORS[karat]
-    carats = Decimal('0')
-    stones_usd = Decimal('0')
+    carats = Decimal("0")
+    stones_usd = Decimal("0")
     stone_count = 0
     for stone in stones or []:
-        c = Decimal(str(stone.get('carats') or 0))
+        c = Decimal(str(stone.get("carats") or 0))
         carats += c
-        stone_count += int(stone.get('qty') or 0)
-        stones_usd += c * Decimal(str(stone.get('price_per_carat_usd') or 0))
+        stone_count += int(stone.get("qty") or 0)
+        stones_usd += c * Decimal(str(stone.get("price_per_carat_usd") or 0))
     price = Decimal(str(gold_price_21k or 0))
     rate = Decimal(str(usd_rate or 0))
     metal = eq21 * price
     stones_egp = stones_usd * rate
-    two, three = Decimal('0.01'), Decimal('0.001')
+    two, three = Decimal("0.01"), Decimal("0.001")
     return {
-        'pieces': pieces,
-        'grams': {k: float(v.quantize(three, ROUND_HALF_UP)) for k, v in grams.items()},
-        'grams_21k_eq': float(eq21.quantize(three, ROUND_HALF_UP)),
-        'making_fee': float(fee.quantize(two, ROUND_HALF_UP)),
-        'metal_value': float(metal.quantize(two, ROUND_HALF_UP)),
-        'stone_count': stone_count,
-        'carats': float(carats.quantize(three, ROUND_HALF_UP)),
-        'stones_usd': float(stones_usd.quantize(two, ROUND_HALF_UP)),
-        'stones_egp': float(stones_egp.quantize(two, ROUND_HALF_UP)),
-        'total_egp': float((metal + fee + stones_egp).quantize(two, ROUND_HALF_UP)),
+        "pieces": pieces,
+        "grams": {k: float(v.quantize(three, ROUND_HALF_UP)) for k, v in grams.items()},
+        "grams_21k_eq": float(eq21.quantize(three, ROUND_HALF_UP)),
+        "making_fee": float(fee.quantize(two, ROUND_HALF_UP)),
+        "metal_value": float(metal.quantize(two, ROUND_HALF_UP)),
+        "stone_count": stone_count,
+        "carats": float(carats.quantize(three, ROUND_HALF_UP)),
+        "stones_usd": float(stones_usd.quantize(two, ROUND_HALF_UP)),
+        "stones_egp": float(stones_egp.quantize(two, ROUND_HALF_UP)),
+        "total_egp": float((metal + fee + stones_egp).quantize(two, ROUND_HALF_UP)),
     }
 
 
@@ -1518,42 +1591,46 @@ def acquisition_progress(lines: list[dict], pieces: list[dict]) -> dict:
     """
     rows: dict = {}
     for line in lines:
-        key = tuple(line['key'])
-        row = rows.setdefault(key, {'key': key, 'qty': 0, 'grams': 0.0, 'reg_qty': 0, 'reg_grams': 0.0})
-        row['qty'] += int(line.get('qty') or 0)
-        row['grams'] += float(line.get('grams') or 0)
+        key = tuple(line["key"])
+        row = rows.setdefault(
+            key, {"key": key, "qty": 0, "grams": 0.0, "reg_qty": 0, "reg_grams": 0.0}
+        )
+        row["qty"] += int(line.get("qty") or 0)
+        row["grams"] += float(line.get("grams") or 0)
     unmatched = []
     for i, piece in enumerate(pieces):
-        cat, karat, origin = piece.get('category'), piece.get('karat'), piece.get('origin')
+        cat, karat, origin = piece.get("category"), piece.get("karat"), piece.get("origin")
         row = rows.get((cat, karat, origin)) if origin else None
         if row is None:
             row = next((r for k, r in rows.items() if k[0] == cat and k[1] == karat), None)
         if row is None:
             unmatched.append(i)
             continue
-        row['reg_qty'] += 1
-        row['reg_grams'] += float(piece.get('grams') or 0)
+        row["reg_qty"] += 1
+        row["reg_grams"] += float(piece.get("grams") or 0)
     out = []
     for row in rows.values():
-        row['grams'] = round(row['grams'], 3)
-        row['reg_grams'] = round(row['reg_grams'], 3)
-        row['left_qty'] = max(row['qty'] - row['reg_qty'], 0)
-        row['left_grams'] = round(max(row['grams'] - row['reg_grams'], 0.0), 3)
-        row['over'] = row['reg_qty'] > row['qty'] or row['reg_grams'] > row['grams'] + 0.0005
+        row["grams"] = round(row["grams"], 3)
+        row["reg_grams"] = round(row["reg_grams"], 3)
+        row["left_qty"] = max(row["qty"] - row["reg_qty"], 0)
+        row["left_grams"] = round(max(row["grams"] - row["reg_grams"], 0.0), 3)
+        row["over"] = row["reg_qty"] > row["qty"] or row["reg_grams"] > row["grams"] + 0.0005
         out.append(row)
     return {
-        'rows': out,
-        'unmatched': unmatched,
-        'qty': sum(r['qty'] for r in out),
-        'reg_qty': len(pieces),
-        'left_qty': sum(r['left_qty'] for r in out),
-        'grams': round(sum(r['grams'] for r in out), 3),
-        'reg_grams': round(sum(float(p.get('grams') or 0) for p in pieces), 3),
-        'left_grams': round(sum(r['left_grams'] for r in out), 3),
+        "rows": out,
+        "unmatched": unmatched,
+        "qty": sum(r["qty"] for r in out),
+        "reg_qty": len(pieces),
+        "left_qty": sum(r["left_qty"] for r in out),
+        "grams": round(sum(r["grams"] for r in out), 3),
+        "reg_grams": round(sum(float(p.get("grams") or 0) for p in pieces), 3),
+        "left_grams": round(sum(r["left_grams"] for r in out), 3),
     }
 
 
-def acquisition_payment(grams_21k: float = 0.0, gold_price_21k: float = 0.0, money: float = 0.0) -> dict:
+def acquisition_payment(
+    grams_21k: float = 0.0, gold_price_21k: float = 0.0, money: float = 0.0
+) -> dict:
     """One payment on an Acquisition Order.
 
     The vendor is owed metal in grams (21K equivalent) and money (making fee +
@@ -1567,17 +1644,21 @@ def acquisition_payment(grams_21k: float = 0.0, gold_price_21k: float = 0.0, mon
     price = Decimal(str(gold_price_21k or 0))
     cash = Decimal(str(money or 0))
     if g < 0 or price < 0 or cash < 0:
-        raise ValueError('grams, price and money must not be negative')
+        raise ValueError("grams, price and money must not be negative")
     if g > 0 and price <= 0:
-        raise ValueError('a metal payment needs a positive gold price')
-    two, three = Decimal('0.01'), Decimal('0.001')
+        raise ValueError("a metal payment needs a positive gold price")
+    two, three = Decimal("0.01"), Decimal("0.001")
     g = g.quantize(three, ROUND_HALF_UP)
     metal = (g * price).quantize(two, ROUND_HALF_UP)
     cash = cash.quantize(two, ROUND_HALF_UP)
     if metal + cash <= 0:
-        raise ValueError('a payment must settle some grams or some money')
-    return {'grams_21k': float(g), 'metal_amount': float(metal), 'money': float(cash),
-            'amount': float(metal + cash)}
+        raise ValueError("a payment must settle some grams or some money")
+    return {
+        "grams_21k": float(g),
+        "metal_amount": float(metal),
+        "money": float(cash),
+        "amount": float(metal + cash),
+    }
 
 
 def acquisition_balance(grams_due: float, money_due: float, payments: list[dict]) -> dict:
@@ -1588,17 +1669,17 @@ def acquisition_balance(grams_due: float, money_due: float, payments: list[dict]
     negative (paid ahead); ``settled`` is True once nothing is left within
     1 mg / 1 EGP.
     """
-    three, two = Decimal('0.001'), Decimal('0.01')
-    paid_g = sum((Decimal(str(p.get('grams_21k') or 0)) for p in payments), Decimal('0'))
-    paid_m = sum((Decimal(str(p.get('money') or 0)) for p in payments), Decimal('0'))
+    three, two = Decimal("0.001"), Decimal("0.01")
+    paid_g = sum((Decimal(str(p.get("grams_21k") or 0)) for p in payments), Decimal("0"))
+    paid_m = sum((Decimal(str(p.get("money") or 0)) for p in payments), Decimal("0"))
     left_g = (Decimal(str(grams_due or 0)) - paid_g).quantize(three, ROUND_HALF_UP)
     left_m = (Decimal(str(money_due or 0)) - paid_m).quantize(two, ROUND_HALF_UP)
     return {
-        'grams_paid': float(paid_g.quantize(three, ROUND_HALF_UP)),
-        'money_paid': float(paid_m.quantize(two, ROUND_HALF_UP)),
-        'grams_left': float(left_g),
-        'money_left': float(left_m),
-        'settled': left_g <= Decimal('0.001') and left_m <= Decimal('1'),
+        "grams_paid": float(paid_g.quantize(three, ROUND_HALF_UP)),
+        "money_paid": float(paid_m.quantize(two, ROUND_HALF_UP)),
+        "grams_left": float(left_g),
+        "money_left": float(left_m),
+        "settled": left_g <= Decimal("0.001") and left_m <= Decimal("1"),
     }
 
 
@@ -1607,7 +1688,7 @@ def gold_price_from_metal_rate(rate: float) -> float:
     r = Decimal(str(rate or 0))
     if r <= 0:
         return 0.0
-    return float((Decimal('1') / r).quantize(Decimal('0.01'), ROUND_HALF_UP))
+    return float((Decimal("1") / r).quantize(Decimal("0.01"), ROUND_HALF_UP))
 
 
 def allocate_amount(total: float, shares: dict) -> dict:
@@ -1618,12 +1699,12 @@ def allocate_amount(total: float, shares: dict) -> dict:
     positive = {k: Decimal(str(v)) for k, v in shares.items() if Decimal(str(v or 0)) > 0}
     if not positive:
         return {}
-    two = Decimal('0.01')
+    two = Decimal("0.01")
     amount = Decimal(str(total or 0)).quantize(two, ROUND_HALF_UP)
-    weight = sum(positive.values(), Decimal('0'))
+    weight = sum(positive.values(), Decimal("0"))
     out = {k: (amount * v / weight).quantize(two, ROUND_HALF_UP) for k, v in positive.items()}
     biggest = max(positive, key=lambda k: positive[k])
-    out[biggest] += amount - sum(out.values(), Decimal('0'))
+    out[biggest] += amount - sum(out.values(), Decimal("0"))
     return {k: float(v) for k, v in out.items()}
 
 
@@ -1633,17 +1714,20 @@ def next_session_number(names: list[str], branch: str) -> str:
     Odoo numbers shifts from one counter shared by every register, so a new
     branch started at 00019. Only names "<branch>/<digits>" count.
     """
-    prefix = branch + '/'
-    numbers = [int(n[len(prefix):]) for n in names
-               if n and n.startswith(prefix) and n[len(prefix):].isdigit()]
-    return f'{prefix}{max(numbers, default=0) + 1:05d}'
+    prefix = branch + "/"
+    numbers = [
+        int(n[len(prefix) :])
+        for n in names
+        if n and n.startswith(prefix) and n[len(prefix) :].isdigit()
+    ]
+    return f"{prefix}{max(numbers, default=0) + 1:05d}"
 
 
 # Badges (hr.employee.barcode) must be 1-18 letters/digits in Odoo. A badge
 # that encodes anything else (a QR with a link, 2026-11-24) is stored as this
 # key, and every place a badge is entered tries the raw text and its key.
 # static/src/js/pos_discount_override.js computes the same key (badgeKey).
-_BADGE_PLAIN = re.compile(r'[A-Za-z0-9]{1,18}')
+_BADGE_PLAIN = re.compile(r"[A-Za-z0-9]{1,18}")
 
 
 def badge_key(raw: str | None) -> str:
@@ -1654,23 +1738,23 @@ def badge_key(raw: str | None) -> str:
     scanner variations of one link give one key, then hashed: "U" + the first
     17 hex digits of its SHA-1, upper case (18 characters).
     """
-    text = (raw or '').strip()
+    text = (raw or "").strip()
     if _BADGE_PLAIN.fullmatch(text):
         return text
-    norm = re.sub(r'^[a-z][a-z0-9+.-]*://', '', text.lower())
-    if norm.startswith('www.'):
+    norm = re.sub(r"^[a-z][a-z0-9+.-]*://", "", text.lower())
+    if norm.startswith("www."):
         norm = norm[4:]
-    norm = norm.rstrip('/')
+    norm = norm.rstrip("/")
     if not norm:
-        return ''
-    return 'U' + hashlib.sha1(norm.encode('utf-8')).hexdigest()[:17].upper()
+        return ""
+    return "U" + hashlib.sha1(norm.encode("utf-8")).hexdigest()[:17].upper()
 
 
 def stock_count_channel(kind: str, record_id: int) -> str:
     """Bus channel name for live stock-count updates ('take' or 'count')."""
-    if kind not in ('take', 'count'):
-        raise ValueError(f'Unknown stock count channel kind: {kind!r}')
-    return f'jewellery_sc_{kind}_{int(record_id)}'
+    if kind not in ("take", "count"):
+        raise ValueError(f"Unknown stock count channel kind: {kind!r}")
+    return f"jewellery_sc_{kind}_{int(record_id)}"
 
 
 def stock_count_recalibrate_plan(
@@ -1707,27 +1791,25 @@ def stock_count_recalibrate_plan(
     remove_line_ids: list[int] = []
     promote_line_ids: list[int] = []
     surviving_pids: set[int] = set()
-    surviving_per_count: dict[int, int] = {
-        int(c['id']): 0 for c in (open_counts or [])
-    }
+    surviving_per_count: dict[int, int] = {int(c["id"]): 0 for c in (open_counts or [])}
     prefix_to_count: dict[str, int] = {
-        (c.get('prefix') or '').strip().upper(): int(c['id'])
+        (c.get("prefix") or "").strip().upper(): int(c["id"])
         for c in (open_counts or [])
-        if c.get('prefix')
+        if c.get("prefix")
     }
 
     for line in open_lines:
-        lid = int(line['id'])
-        cid = int(line['count_id'])
-        pid = int(line['product_id'])
-        status = line.get('status') or ''
-        reason = (line.get('reason') or '').strip()
-        line_prefix = (line.get('prefix') or '').strip().upper()
+        lid = int(line["id"])
+        cid = int(line["count_id"])
+        pid = int(line["product_id"])
+        status = line.get("status") or ""
+        reason = (line.get("reason") or "").strip()
+        line_prefix = (line.get("prefix") or "").strip().upper()
         live_prefix = live_map.get(pid)
 
         if live_prefix is None:
             # No longer on hand in scope: remove (except deliberate extra notes like sold/wrong prefix)
-            if status == 'unexpected' and reason and reason != 'not in this count':
+            if status == "unexpected" and reason and reason != "not in this count":
                 surviving_pids.add(pid)
                 surviving_per_count[cid] = surviving_per_count.get(cid, 0) + 1
             else:
@@ -1736,11 +1818,7 @@ def stock_count_recalibrate_plan(
 
         surviving_pids.add(pid)
         surviving_per_count[cid] = surviving_per_count.get(cid, 0) + 1
-        if (
-            status == 'unexpected'
-            and reason == 'not in this count'
-            and live_prefix == line_prefix
-        ):
+        if status == "unexpected" and reason == "not in this count" and live_prefix == line_prefix:
             promote_line_ids.append(lid)
 
     add_by_prefix: dict[str, list[int]] = {}
@@ -1752,17 +1830,15 @@ def stock_count_recalibrate_plan(
             cid = prefix_to_count[pref]
             surviving_per_count[cid] = surviving_per_count.get(cid, 0) + 1
 
-    empty_count_ids = sorted(
-        cid for cid, cnt in surviving_per_count.items() if cnt == 0
-    )
+    empty_count_ids = sorted(cid for cid, cnt in surviving_per_count.items() if cnt == 0)
     return {
-        'remove_line_ids': remove_line_ids,
-        'promote_line_ids': promote_line_ids,
-        'add_by_prefix': add_by_prefix,
-        'empty_count_ids': empty_count_ids,
+        "remove_line_ids": remove_line_ids,
+        "promote_line_ids": promote_line_ids,
+        "add_by_prefix": add_by_prefix,
+        "empty_count_ids": empty_count_ids,
     }
 
 
 def format_serial_number(raw: str | None) -> str:
     """Normalise a POS/invoice item serial number (trim + collapse whitespace)."""
-    return ' '.join((raw or '').split())
+    return " ".join((raw or "").split())

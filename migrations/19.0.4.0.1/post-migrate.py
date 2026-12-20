@@ -16,6 +16,7 @@ file in this module would be skipped on every `-u`, and point_of_sale will not
 re-enable it on upgrade for the same reason. hooks.post_init_hook does the same
 on a fresh install.
 """
+
 import logging
 
 from odoo import SUPERUSER_ID, api
@@ -25,7 +26,7 @@ _logger = logging.getLogger(__name__)
 
 def migrate(cr, version):
     env = api.Environment(cr, SUPERUSER_ID, {})
-    units = env.ref('uom.product_uom_unit', raise_if_not_found=False)
+    units = env.ref("uom.product_uom_unit", raise_if_not_found=False)
     if units and units.is_pos_groupable:
         units.is_pos_groupable = False
         _logger.info("POS line grouping turned off for UoM %s", units.name)

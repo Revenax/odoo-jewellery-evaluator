@@ -10,6 +10,7 @@ website shows only extra images flagged as shop photos: professional studio
 shots (imported from the photo sheets) or approved photos from the AI photo
 workflow. A piece with no shop photo is not published.
 """
+
 import base64
 import io
 import logging
@@ -21,71 +22,89 @@ _logger = logging.getLogger(__name__)
 # Odoo encodes every resized copy at JPEG quality 95 (tools/image.py), so a 1024 px
 # shop tile weighed ~70 kB. Quality 80 progressive is visually the same at screen
 # size and about half the weight. (The server's Pillow has no WebP encoder.)
-SIZES = ('image_1024', 'image_512', 'image_256', 'image_128')
+SIZES = ("image_1024", "image_512", "image_256", "image_128")
 QUALITY = 80
 
 
 class ProductImage(models.Model):
-    _inherit = 'product.image'
+    _inherit = "product.image"
 
     jewellery_shop_photo = fields.Boolean(
-        string='Shop Photo', index=True,
-        help='Shown on the website. The website shows only shop photos, never '
-             'the operations-app snapshot.')
+        string="Shop Photo",
+        index=True,
+        help="Shown on the website. The website shows only shop photos, never "
+        "the operations-app snapshot.",
+    )
     jewellery_photo_source = fields.Selection(
-        [('studio', 'Studio photo'), ('ai', 'AI photo workflow')],
-        string='Photo Source')
+        [("studio", "Studio photo"), ("ai", "AI photo workflow")], string="Photo Source"
+    )
     jewellery_photo_ref = fields.Char(
-        string='Photo Reference', index=True, copy=False,
-        help='Where the photo came from (sheet row / file id), so an import '
-             'never adds the same photo twice.')
+        string="Photo Reference",
+        index=True,
+        copy=False,
+        help="Where the photo came from (sheet row / file id), so an import "
+        "never adds the same photo twice.",
+    )
 
     @api.model_create_multi
     def create(self, vals_list):
         images = super().create(vals_list)
-        images.filtered('jewellery_shop_photo')._jewellery_compress_sizes()
+        images.filtered("jewellery_shop_photo")._jewellery_compress_sizes()
         return images
 
     def write(self, vals):
         res = super().write(vals)
-        if 'image_1920' in vals or vals.get('jewellery_shop_photo'):
-            self.filtered('jewellery_shop_photo')._jewellery_compress_sizes()
+        if "image_1920" in vals or vals.get("jewellery_shop_photo"):
+            self.filtered("jewellery_shop_photo")._jewellery_compress_sizes()
         return res
 
     def _jewellery_compress_sizes(self):
         """Re-encode the resized copies of shop photos at quality 80, progressive."""
         from PIL import Image
-        Attachment = self.env['ir.attachment'].sudo()
-        for att in Attachment.search([('res_model', '=', 'product.image'), ('res_id', 'in', self.ids),
-                                      ('res_field', 'in', SIZES), ('mimetype', '=', 'image/jpeg')]):
+
+        Attachment = self.env["ir.attachment"].sudo()
+        for att in Attachment.search(
+            [
+                ("res_model", "=", "product.image"),
+                ("res_id", "in", self.ids),
+                ("res_field", "in", SIZES),
+                ("mimetype", "=", "image/jpeg"),
+            ]
+        ):
             try:
                 raw = base64.b64decode(att.datas)
                 pil = Image.open(io.BytesIO(raw))
-                if pil.info.get('progressive') or pil.info.get('progression'):
+                if pil.info.get("progressive") or pil.info.get("progression"):
                     continue
                 out = io.BytesIO()
-                pil.convert('RGB').save(out, 'JPEG', quality=QUALITY, optimize=True, progressive=True)
+                pil.convert("RGB").save(
+                    out, "JPEG", quality=QUALITY, optimize=True, progressive=True
+                )
                 if len(out.getvalue()) < len(raw):
                     att.datas = base64.b64encode(out.getvalue())
             except Exception:  # noqa: BLE001 - a photo that won't recompress keeps Odoo's copy
-                _logger.warning('shop photo %s: %s not recompressed', att.res_id, att.res_field, exc_info=True)
+                _logger.warning(
+                    "shop photo %s: %s not recompressed", att.res_id, att.res_field, exc_info=True
+                )
 
 
 class ProductTemplate(models.Model):
-    _inherit = 'product.template'
+    _inherit = "product.template"
 
     jewellery_shop_photo_count = fields.Integer(
-        string='Shop Photos', compute='_compute_jewellery_shop_photo_count')
+        string="Shop Photos", compute="_compute_jewellery_shop_photo_count"
+    )
 
-    @api.depends('product_template_image_ids.jewellery_shop_photo')
+    @api.depends("product_template_image_ids.jewellery_shop_photo")
     def _compute_jewellery_shop_photo_count(self):
         for tmpl in self:
             tmpl.jewellery_shop_photo_count = len(tmpl._jewellery_shop_photos())
 
     def _jewellery_shop_photos(self):
         self.ensure_one()
-        return self.product_template_image_ids.filtered('jewellery_shop_photo').sorted(
-            lambda i: (i.sequence, i.id))
+        return self.product_template_image_ids.filtered("jewellery_shop_photo").sorted(
+            lambda i: (i.sequence, i.id)
+        )
 
     def _get_images(self):
         photos = self._jewellery_shop_photos()
@@ -97,7 +116,7 @@ class ProductTemplate(models.Model):
 
 
 class ProductProduct(models.Model):
-    _inherit = 'product.product'
+    _inherit = "product.product"
 
     def _get_images(self):
         photos = self.product_tmpl_id._jewellery_shop_photos()

@@ -9,108 +9,109 @@ from ..utils import format_invoice_weight, invoice_print_units
 
 # Same selections as product.template for display on invoice
 GOLD_PURITY_SELECTION = [
-    ('24K', '24K'),
-    ('21K', '21K'),
-    ('18K', '18K'),
-    ('14K', '14K'),
-    ('10K', '10K'),
+    ("24K", "24K"),
+    ("21K", "21K"),
+    ("18K", "18K"),
+    ("14K", "14K"),
+    ("10K", "10K"),
 ]
 GOLD_TYPE_SELECTION = [
-    ('jewellery_local', 'Jewellery - Local'),
-    ('jewellery_foreign', 'Jewellery - Foreign'),
-    ('bars', 'Bars'),
+    ("jewellery_local", "Jewellery - Local"),
+    ("jewellery_foreign", "Jewellery - Foreign"),
+    ("bars", "Bars"),
 ]
 JEWELLERY_TYPE_SELECTION = [
-    ('gold_local', 'Gold - Local'),
-    ('gold_foreign', 'Gold - Foreign'),
-    ('gold_bars', 'Gold Bars'),
-    ('diamond_jewellery', 'Diamond Jewellery'),
-    ('center_stone', 'Center Stone'),
-    ('loose_pearl', 'Loose Pearl'),
-    ('silver', 'Silver'),
+    ("gold_local", "Gold - Local"),
+    ("gold_foreign", "Gold - Foreign"),
+    ("gold_bars", "Gold Bars"),
+    ("diamond_jewellery", "Diamond Jewellery"),
+    ("center_stone", "Center Stone"),
+    ("loose_pearl", "Loose Pearl"),
+    ("silver", "Silver"),
 ]
 SILVER_PURITY_SELECTION = [
-    ('999.0', '999.0'),
-    ('999.9', '999.9'),
+    ("999.0", "999.0"),
+    ("999.9", "999.9"),
 ]
 
 
 class AccountMoveLine(models.Model):
-    _inherit = 'account.move.line'
+    _inherit = "account.move.line"
 
     jewellery_serial_number = fields.Char(
-        string='Serial Number',
+        string="Serial Number",
         copy=False,
-        help='Serial number for this item (printed under the description on the invoice).',
+        help="Serial number for this item (printed under the description on the invoice).",
     )
     jewellery_type = fields.Selection(
         selection=JEWELLERY_TYPE_SELECTION,
-        string='Jewellery Type',
-        help='Jewellery type for this invoice line.',
+        string="Jewellery Type",
+        help="Jewellery type for this invoice line.",
     )
     jewellery_weight_g = fields.Float(
-        string='Jewellery Weight (g)',
+        string="Jewellery Weight (g)",
         digits=(16, 2),
-        help='Jewellery weight in grams for this line.',
+        help="Jewellery weight in grams for this line.",
     )
     silver_purity = fields.Selection(
         selection=SILVER_PURITY_SELECTION,
-        string='Silver Purity',
-        help='Silver purity for this line.',
+        string="Silver Purity",
+        help="Silver purity for this line.",
     )
     karat_display = fields.Char(
-        string='Karat',
-        compute='_compute_jewellery_display_fields',
-        inverse='_inverse_karat_display',
-        help='Unified karat display (gold purity, diamond karat, or silver purity).',
+        string="Karat",
+        compute="_compute_jewellery_display_fields",
+        inverse="_inverse_karat_display",
+        help="Unified karat display (gold purity, diamond karat, or silver purity).",
     )
     weight_display = fields.Char(
-        string='Weight (g)',
-        compute='_compute_jewellery_display_fields',
-        inverse='_inverse_weight_display',
-        help='Unified weight display in grams. Text, not a number, so a Center '
-             'Stone (a loose diamond with no gold) can show a genuinely blank '
-             'cell instead of 0.00.',
+        string="Weight (g)",
+        compute="_compute_jewellery_display_fields",
+        inverse="_inverse_weight_display",
+        help="Unified weight display in grams. Text, not a number, so a Center "
+        "Stone (a loose diamond with no gold) can show a genuinely blank "
+        "cell instead of 0.00.",
     )
 
     # One printed row per physical piece, so an invoice never shows a merged
     # quantity — see utils.invoice_print_units. Used by report_invoice_gold.
-    jewellery_print_units = fields.Integer(compute='_compute_jewellery_print_units')
+    jewellery_print_units = fields.Integer(compute="_compute_jewellery_print_units")
 
-    @api.depends('display_type', 'quantity')
+    @api.depends("display_type", "quantity")
     def _compute_jewellery_print_units(self):
         for line in self:
             line.jewellery_print_units = invoice_print_units(line.display_type, line.quantity)
 
     gold_purity = fields.Selection(
         selection=GOLD_PURITY_SELECTION,
-        string='Gold Purity',
-        help='Gold purity (Karat) for this invoice line.',
+        string="Gold Purity",
+        help="Gold purity (Karat) for this invoice line.",
     )
     gold_weight_g = fields.Float(
-        string='Gold Weight (g)',
+        string="Gold Weight (g)",
         digits=(16, 2),
-        help='Gold weight in grams for this line.',
+        help="Gold weight in grams for this line.",
     )
     gold_type = fields.Selection(
         selection=GOLD_TYPE_SELECTION,
-        string='Gold Type',
-        help='Gold type for this line.',
+        string="Gold Type",
+        help="Gold type for this line.",
     )
     gold_price_per_gram = fields.Float(
-        string='Gold Price per Gram',
+        string="Gold Price per Gram",
         digits=(16, 4),
-        help='Gold price per gram at sale time.',
+        help="Gold price per gram at sale time.",
     )
     making_fee = fields.Float(
-        string='Making Fee',
+        string="Making Fee",
         digits=(16, 2),
         default=0.0,
-        help='Making fee for this line.',
+        help="Making fee for this line.",
     )
 
-    @api.depends('gold_purity', 'silver_purity', 'jewellery_weight_g', 'gold_weight_g',
-                 'product_id')
+    @api.depends(
+        "gold_purity", "silver_purity", "jewellery_weight_g", "gold_weight_g", "product_id"
+    )
     def _compute_jewellery_display_fields(self):
         """Compute unified invoice-display fields for Karat and Weight.
 
@@ -134,7 +135,7 @@ class AccountMoveLine(models.Model):
             if not weight and tmpl:
                 # Diamond pieces are quoted GROSS (gold + stones); everything
                 # else uses the plain jewellery weight.
-                if tmpl.jewellery_type in ('diamond_jewellery', 'center_stone', 'loose_pearl'):
+                if tmpl.jewellery_type in ("diamond_jewellery", "center_stone", "loose_pearl"):
                     weight = tmpl.gross_jewellery_weight_g
                 else:
                     weight = tmpl.jewellery_weight_g
@@ -152,10 +153,10 @@ class AccountMoveLine(models.Model):
         - 24K/21K/18K -> gold_purity
         - 999.0/999.9 -> silver_purity
         """
-        gold_allowed = {'24K', '21K', '18K'}
-        silver_allowed = {'999.0', '999.9'}
+        gold_allowed = {"24K", "21K", "18K"}
+        silver_allowed = {"999.0", "999.9"}
         for line in self:
-            value = (line.karat_display or '').strip()
+            value = (line.karat_display or "").strip()
             if not value:
                 line.gold_purity = False
                 line.silver_purity = False
@@ -178,7 +179,7 @@ class AccountMoveLine(models.Model):
         """
         for line in self:
             try:
-                value = float((line.weight_display or '').strip() or 0.0)
+                value = float((line.weight_display or "").strip() or 0.0)
             except ValueError:
                 value = 0.0
             line.jewellery_weight_g = value

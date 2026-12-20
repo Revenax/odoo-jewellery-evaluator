@@ -56,7 +56,7 @@ class PosSessionCashOps(models.Model):
     EGP value + the foreign amount) — no server-side rate maths.
     """
 
-    _inherit = 'pos.session'
+    _inherit = "pos.session"
 
     def _cash_ops_vault_account(self):
         self.ensure_one()
@@ -115,15 +115,19 @@ class PosSessionCashOps(models.Model):
         posting a second real cash movement out of the Vault."""
         if not key:
             return self.env["account.move"]
-        return self.env["account.move"].sudo().search(
-            [("jewellery_cash_ops_key", "=", key)], limit=1
+        return (
+            self.env["account.move"].sudo().search([("jewellery_cash_ops_key", "=", key)], limit=1)
         )
 
     def _cash_ops_misc_journal(self):
         self.ensure_one()
-        misc = self.env["account.journal"].sudo().search(
-            [("type", "=", "general"), ("company_id", "=", self.company_id.id)],
-            limit=1,
+        misc = (
+            self.env["account.journal"]
+            .sudo()
+            .search(
+                [("type", "=", "general"), ("company_id", "=", self.company_id.id)],
+                limit=1,
+            )
         )
         if not misc:
             raise UserError(_("No general journal found to post the entry."))
@@ -134,13 +138,21 @@ class PosSessionCashOps(models.Model):
         dicts, tagging it with the idempotency key."""
         self.ensure_one()
         misc = self._cash_ops_misc_journal()
-        move = self.env['account.move'].sudo().create({
-            'journal_id': misc.id, 'move_type': 'entry',
-            'jewellery_cash_ops_key': key or False, 'ref': ref,
-            'line_ids': [(0, 0, ln) for ln in lines],
-        })
+        move = (
+            self.env["account.move"]
+            .sudo()
+            .create(
+                {
+                    "journal_id": misc.id,
+                    "move_type": "entry",
+                    "jewellery_cash_ops_key": key or False,
+                    "ref": ref,
+                    "line_ids": [(0, 0, ln) for ln in lines],
+                }
+            )
+        )
         move.action_post()
-        return {'move': move.name}
+        return {"move": move.name}
 
     @staticmethod
     def _cash_ops_leg(account, egp, is_debit, name, ccy=None, foreign_amount=0.0):
@@ -148,19 +160,20 @@ class PosSessionCashOps(models.Model):
         for a foreign leg, amount_currency is +foreign on a debit, −foreign on a
         credit (Odoo sign convention)."""
         line = {
-            'account_id': account.id,
-            'debit': egp if is_debit else 0.0,
-            'credit': 0.0 if is_debit else egp,
-            'name': name,
+            "account_id": account.id,
+            "debit": egp if is_debit else 0.0,
+            "credit": 0.0 if is_debit else egp,
+            "name": name,
         }
         if ccy:
-            line['currency_id'] = ccy.id
-            line['amount_currency'] = foreign_amount if is_debit else -foreign_amount
+            line["currency_id"] = ccy.id
+            line["amount_currency"] = foreign_amount if is_debit else -foreign_amount
         return line
 
     @api.model
-    def post_currency_conversion(self, session_id, direction, journal_id,
-                                 amount_egp, to_amount, key=None):
+    def post_currency_conversion(
+        self, session_id, direction, journal_id, amount_egp, to_amount, key=None
+    ):
         """Two-way currency conversion between the EGP Vault and a foreign Vault
         Foreign box. ``direction`` is 'buy' (EGP → foreign) or 'sell' (foreign →
         EGP). ``amount_egp`` is the EGP that moves through the drawer;
@@ -186,51 +199,55 @@ class PosSessionCashOps(models.Model):
         if direction == "buy":
             # EGP leaves the drawer (Cr Vault); foreign enters the box (Dr Foreign).
             lines = [
-                leg(fx_acct, amount_egp, True, _('Currency buy %s') % ccy.name,
-                    ccy, to_amount),
-                leg(vault_acct, amount_egp, False, _('Vault cash out (FX buy)')),
+                leg(fx_acct, amount_egp, True, _("Currency buy %s") % ccy.name, ccy, to_amount),
+                leg(vault_acct, amount_egp, False, _("Vault cash out (FX buy)")),
             ]
-            ref = _('POS FX buy: %(egp)s EGP -> %(amt)s %(ccy)s') % {
-                'egp': amount_egp, 'amt': to_amount, 'ccy': ccy.name}
+            ref = _("POS FX buy: %(egp)s EGP -> %(amt)s %(ccy)s") % {
+                "egp": amount_egp,
+                "amt": to_amount,
+                "ccy": ccy.name,
+            }
         else:
             # Foreign leaves the box (Cr Foreign); EGP enters the drawer (Dr Vault).
             lines = [
-                leg(vault_acct, amount_egp, True, _('Vault cash in (FX sell)')),
-                leg(fx_acct, amount_egp, False, _('Currency sell %s') % ccy.name,
-                    ccy, to_amount),
+                leg(vault_acct, amount_egp, True, _("Vault cash in (FX sell)")),
+                leg(fx_acct, amount_egp, False, _("Currency sell %s") % ccy.name, ccy, to_amount),
             ]
-            ref = _('POS FX sell: %(amt)s %(ccy)s -> %(egp)s EGP') % {
-                'amt': to_amount, 'ccy': ccy.name, 'egp': amount_egp}
+            ref = _("POS FX sell: %(amt)s %(ccy)s -> %(egp)s EGP") % {
+                "amt": to_amount,
+                "ccy": ccy.name,
+                "egp": amount_egp,
+            }
         result = session._cash_ops_post(key, ref, lines)
 
         # Foreign currency crossing the drawer. Its own topic: unlike an owner
         # transfer the money does not leave the business, but the rate is struck
         # by hand at the counter, so it is worth a second pair of eyes.
-        if not (result or {}).get('duplicate'):
+        if not (result or {}).get("duplicate"):
             pulse.notify_in_background(
-                'currency-exchanged',
-                'Currency bought' if direction == 'buy' else 'Currency sold',
-                f'{amount_egp:,.0f} EGP '
-                f'{"->" if direction == "buy" else "<-"} '
-                f'{to_amount:,.2f} {ccy.name} '
-                f'(rate {(amount_egp / to_amount) if to_amount else 0:,.2f})',
+                "currency-exchanged",
+                "Currency bought" if direction == "buy" else "Currency sold",
+                f"{amount_egp:,.0f} EGP "
+                f"{'->' if direction == 'buy' else '<-'} "
+                f"{to_amount:,.2f} {ccy.name} "
+                f"(rate {(amount_egp / to_amount) if to_amount else 0:,.2f})",
                 {
-                    'direction': direction,
-                    'amountEgp': amount_egp,
-                    'amountForeign': to_amount,
-                    'currency': ccy.name,
-                    'rate': round(amount_egp / to_amount, 4) if to_amount else 0,
-                    'move': (result or {}).get('move', ''),
+                    "direction": direction,
+                    "amountEgp": amount_egp,
+                    "amountForeign": to_amount,
+                    "currency": ccy.name,
+                    "rate": round(amount_egp / to_amount, 4) if to_amount else 0,
+                    "move": (result or {}).get("move", ""),
                 },
-                pulse.make_idempotency_key(
-                    'fx', (result or {}).get('move') or key),
+                pulse.make_idempotency_key("fx", (result or {}).get("move") or key),
                 env=self.env,
             )
         return result
 
     @api.model
-    def post_owner_transfer(self, session_id, direction, owner_journal_id,
-                            box_journal_id, amount, amount_egp, key=None):
+    def post_owner_transfer(
+        self, session_id, direction, owner_journal_id, box_journal_id, amount, amount_egp, key=None
+    ):
         """Two-way owner transfer between a vault box and an owner. ``direction``
         is 'out' (box → owner) or 'in' (owner → box). ``box_journal_id`` is the
         EGP Vault or a Vault Foreign box. ``amount`` is in the box currency;
@@ -262,47 +279,63 @@ class PosSessionCashOps(models.Model):
         if direction == "out":
             # Dr Owner / Cr Box — cash leaves the box, to the owner.
             lines = [
-                leg(owner_acct, amount_egp, True,
-                    _('Transfer to %s') % owner_journal.name, ccy, amount),
-                leg(box_acct, amount_egp, False,
-                    _('%s cash out (owner)') % box.name, ccy, amount),
+                leg(
+                    owner_acct,
+                    amount_egp,
+                    True,
+                    _("Transfer to %s") % owner_journal.name,
+                    ccy,
+                    amount,
+                ),
+                leg(box_acct, amount_egp, False, _("%s cash out (owner)") % box.name, ccy, amount),
             ]
-            ref = _('POS owner out: %(name)s <- %(amt)s %(ccy)s') % {
-                'name': owner_journal.name, 'amt': amount,
-                'ccy': (ccy.name if ccy else company_ccy.name)}
+            ref = _("POS owner out: %(name)s <- %(amt)s %(ccy)s") % {
+                "name": owner_journal.name,
+                "amt": amount,
+                "ccy": (ccy.name if ccy else company_ccy.name),
+            }
         else:
             # Dr Box / Cr Owner — the owner deposits cash into the box.
             lines = [
-                leg(box_acct, amount_egp, True,
-                    _('%s cash in (owner)') % box.name, ccy, amount),
-                leg(owner_acct, amount_egp, False,
-                    _('Deposit from %s') % owner_journal.name, ccy, amount),
+                leg(box_acct, amount_egp, True, _("%s cash in (owner)") % box.name, ccy, amount),
+                leg(
+                    owner_acct,
+                    amount_egp,
+                    False,
+                    _("Deposit from %s") % owner_journal.name,
+                    ccy,
+                    amount,
+                ),
             ]
-            ref = _('POS owner in: %(name)s -> %(amt)s %(ccy)s') % {
-                'name': owner_journal.name, 'amt': amount,
-                'ccy': (ccy.name if ccy else company_ccy.name)}
+            ref = _("POS owner in: %(name)s -> %(amt)s %(ccy)s") % {
+                "name": owner_journal.name,
+                "amt": amount,
+                "ccy": (ccy.name if ccy else company_ccy.name),
+            }
         result = session._cash_ops_post(key, ref, lines)
 
         # Cash moving between the drawer and an owner is the largest routine
         # non-sale movement in the shop. Skip the duplicate replay so a
         # double-click does not notify twice.
-        if not (result or {}).get('duplicate'):
-            currency = (ccy.name if ccy else company_ccy.name) or ''
+        if not (result or {}).get("duplicate"):
+            currency = (ccy.name if ccy else company_ccy.name) or ""
             pulse.notify_in_background(
-                'payout-sent',
-                'Owner cash out' if direction == 'out' else 'Owner cash in',
-                f'{owner_journal.name} '
-                f'{"took" if direction == "out" else "deposited"} '
-                f'{amount:,.0f} {currency} '
-                f'{"from" if direction == "out" else "into"} {box.name}',
+                "payout-sent",
+                "Owner cash out" if direction == "out" else "Owner cash in",
+                f"{owner_journal.name} "
+                f"{'took' if direction == 'out' else 'deposited'} "
+                f"{amount:,.0f} {currency} "
+                f"{'from' if direction == 'out' else 'into'} {box.name}",
                 {
-                    'owner': owner_journal.name, 'box': box.name,
-                    'direction': direction, 'amount': amount,
-                    'amountEgp': amount_egp, 'currency': currency,
-                    'move': (result or {}).get('move', ''),
+                    "owner": owner_journal.name,
+                    "box": box.name,
+                    "direction": direction,
+                    "amount": amount,
+                    "amountEgp": amount_egp,
+                    "currency": currency,
+                    "move": (result or {}).get("move", ""),
                 },
-                pulse.make_idempotency_key(
-                    'owner-transfer', (result or {}).get('move') or key),
+                pulse.make_idempotency_key("owner-transfer", (result or {}).get("move") or key),
                 env=self.env,
             )
         return result

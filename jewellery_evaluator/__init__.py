@@ -11,4 +11,3 @@ from . import (  # noqa: E402
     controllers,
     models,
 )
-

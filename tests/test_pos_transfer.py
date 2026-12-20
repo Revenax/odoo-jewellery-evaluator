@@ -4,12 +4,15 @@
 # Website: https://www.revenax.com
 
 """POS Transfer helper: which way the pieces move, and the totals staff weigh against."""
+
 import importlib.util
 import os
 
 import pytest
 
-_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "jewellery_evaluator", "utils.py"))
+_path = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "jewellery_evaluator", "utils.py")
+)
 _spec = importlib.util.spec_from_file_location("utils_transfer", _path)
 utils = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(utils)
@@ -44,7 +47,13 @@ def test_totals_count_each_unit():
 
 def test_totals_of_nothing():
     assert utils.transfer_totals([]) == {
-        "pieces": 0, "units": 0.0, "jewellery": 0.0, "net_gold": 0.0, "stones": 0.0, "reading": 0.0}
+        "pieces": 0,
+        "units": 0.0,
+        "jewellery": 0.0,
+        "net_gold": 0.0,
+        "stones": 0.0,
+        "reading": 0.0,
+    }
 
 
 def test_missing_weights_count_as_zero():
