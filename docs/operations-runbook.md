@@ -345,6 +345,7 @@ ops username in "Operations app login"; nothing else. Users are ids 19–29
 | Hard delete 28 pieces (GBF8/GEF8/GCF8/GRF8/GDF8/GPF8/GNF8 list, 2026-11-24) | 27 done (Odoo + Neon + S3); **GCF8-0012 kept**: sold 18 Oct (Sway Mall - 000128, MJ-1486, 19,650), owner to decide. 16 SM pieces had been scanned as found in old counts: check no label with those SKUs is on a real piece |
 | Finish ST/0004: the 10 undecided as lost, approve by Mohamed A. Abdallah (2026-11-24) | done with `scripts/ops/finish_stock_take.py`; SC/0024/0026/0031/0034 approved, ST/0004 16/16. Approver = the admin login's employee (id 1), renamed from "Marjaan Jewellery". Totals: 11 lost (46.45 g, 223,005 to 400071), 15 sold without invoice (80.88 g, 360,473 to 400213), 11 to another location |
 | CRM clean-up (2026-11-26): merge duplicate contacts, names in Arabic, numbers as 010 | 55 groups merged (68 duplicates gone, sales/invoices moved, Odoo merge wizard in batches of 3), 78 Latin names written in Arabic (hand-checked), 9 numbers fixed; 52 numbers shared by different names (families) and 18 invalid numbers left; plan sheet CRM_CLEANUP_PLAN.xlsx (not in git); matching in scripts/ops/crm/; new/edited contacts now save Egyptian numbers as 010 automatically (utils.local_eg_phone) |
+| Print MJ-1710/1711/1712 at the IR A5 printer, not SM (2026-12-22) | Sway Mall orders, so the till button would send them to SM; rendered in the Odoo shell and posted to the ops `/invoice-print` queue with `warehouse: IR`. Jobs 323-325, acknowledged by the IR client within 5 s |
 
 ## 6. Open items
 
