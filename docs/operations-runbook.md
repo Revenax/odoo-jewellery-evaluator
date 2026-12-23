@@ -88,6 +88,7 @@ Payment journals: **CSH1** Sway Mall Vault (cash), **IPAY** InstaPay (id 15), **
 | `hard_delete.py` (`SKUS=A,B`) | deletes pieces + stock history + count lines; deletes counts left empty; refuses pieces with any sale/purchase document |
 | `backdated_sale.py` (`SALE=<base64 json>`) | manual invoice on the sale date, payments on the sale date, cash kept out of open shifts, count lines removed |
 | `past_pos_sale.py` (`SALE=<base64 json>`) | past sale as a register order in the branch's open shift, dated on its real day; for bars/coins (stock may go negative); non-cash only |
+| `set_bullion_count.py` (`COUNT=<base64 json>`) | overwrite one branch's bars/coins on-hand with a physical count; SKUs not counted become 0, sales after the count time are taken off, value change to Owners' Capital |
 | `move_pieces.py` (`SKUS=… TO=SM [DROP_COUNT=1]`) | internal move to a warehouse's Stock location |
 | `flip_transfer.py` (`PICKINGS=… [FIX=1 HOME_LOC=SM/Stock]`) | reverse a DONE transfer entered the wrong way round (picking, moves, lines, quants), then set each piece to 1 at its real location |
 | `erase_pos_orders.py` (`REFS=262-2-000001,…`) | hard delete POS orders entered by mistake in an OPEN session: orders, lines, payments, payment entries, invoices, deliveries; stock put back |
@@ -349,6 +350,7 @@ ops username in "Operations app login"; nothing else. Users are ids 19–29
 | Print MJ-1710/1711/1712 at the IR A5 printer, not SM (2026-12-22) | Sway Mall orders, so the till button would send them to SM; rendered in the Odoo shell and posted to the ops `/invoice-print` queue with `warehouse: IR`. Jobs 323-325, acknowledged by the IR client within 5 s |
 | Merge the owner's two contacts (2026-12-23) | `res.partner` 95 (blank duplicate, no documents) merged into 6 with Odoo's merge wizard; 6 keeps its phone and all 5 entries |
 | Past sale 16 Dec 2026, Sway Mall (2026-12-23) | 8 x GB-BTC-10G at 67,100 = 536,800, partner 127, Wael Samir, InstaPay: MJ-1917, order Sway Mall - 000002 (id 1154) in open shift Sway Mall/00153, payment POSS/2026/12/0170, delivery WH/POS/00822, all dated 16 Dec with `past_pos_sale.py`. SM on-hand -8 (settled nightly); COGS at 23 Dec metal price. A5 job 337 at SM |
+| Physical count of SM bars/coins, 23 Dec 2026 20:08, overwrite all (2026-12-24) | `set_bullion_count.py`: 82 pieces on hand at SM/Stock (counted 83, less GC-BTC-2G sold on MJ-1916 at 20:23), old minus stock (10G -8, 20G -5, 1G -1) replaced. STJ/2026/12/0030: 3,526,553.57 Dr 132111/132112, Cr 300001. New SKU GB-ANDRIA-5G (id 11454, copy of GB-SUISSE-5G); GC-BTC-2G/4G/8G switched to stock-tracked. IR not touched. Seen: nightly cost job last ran 21 Dec, missed 22 and 23 Dec, cause not found |
 
 ## 6. Open items
 
