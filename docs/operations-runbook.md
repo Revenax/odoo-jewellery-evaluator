@@ -87,6 +87,7 @@ Payment journals: **CSH1** Sway Mall Vault (cash), **IPAY** InstaPay (id 15), **
 | `run_odoo.sh <script> KEY=VAL...` | copies a script to the server and runs it in the production Odoo shell |
 | `hard_delete.py` (`SKUS=A,B`) | deletes pieces + stock history + count lines; deletes counts left empty; refuses pieces with any sale/purchase document |
 | `backdated_sale.py` (`SALE=<base64 json>`) | manual invoice on the sale date, payments on the sale date, cash kept out of open shifts, count lines removed |
+| `past_pos_sale.py` (`SALE=<base64 json>`) | past sale as a register order in the branch's open shift, dated on its real day; for bars/coins (stock may go negative); non-cash only |
 | `move_pieces.py` (`SKUS=… TO=SM [DROP_COUNT=1]`) | internal move to a warehouse's Stock location |
 | `flip_transfer.py` (`PICKINGS=… [FIX=1 HOME_LOC=SM/Stock]`) | reverse a DONE transfer entered the wrong way round (picking, moves, lines, quants), then set each piece to 1 at its real location |
 | `erase_pos_orders.py` (`REFS=262-2-000001,…`) | hard delete POS orders entered by mistake in an OPEN session: orders, lines, payments, payment entries, invoices, deliveries; stock put back |
@@ -347,6 +348,7 @@ ops username in "Operations app login"; nothing else. Users are ids 19–29
 | CRM clean-up (2026-11-26): merge duplicate contacts, names in Arabic, numbers as 010 | 55 groups merged (68 duplicates gone, sales/invoices moved, Odoo merge wizard in batches of 3), 78 Latin names written in Arabic (hand-checked), 9 numbers fixed; 52 numbers shared by different names (families) and 18 invalid numbers left; plan sheet CRM_CLEANUP_PLAN.xlsx (not in git); matching in scripts/ops/crm/; new/edited contacts now save Egyptian numbers as 010 automatically (utils.local_eg_phone) |
 | Print MJ-1710/1711/1712 at the IR A5 printer, not SM (2026-12-22) | Sway Mall orders, so the till button would send them to SM; rendered in the Odoo shell and posted to the ops `/invoice-print` queue with `warehouse: IR`. Jobs 323-325, acknowledged by the IR client within 5 s |
 | Merge the owner's two contacts (2026-12-23) | `res.partner` 95 (blank duplicate, no documents) merged into 6 with Odoo's merge wizard; 6 keeps its phone and all 5 entries |
+| Past sale 16 Dec 2026, Sway Mall (2026-12-23) | 8 x GB-BTC-10G at 67,100 = 536,800, partner 127, Wael Samir, InstaPay: MJ-1917, order Sway Mall - 000002 (id 1154) in open shift Sway Mall/00153, payment POSS/2026/12/0170, delivery WH/POS/00822, all dated 16 Dec with `past_pos_sale.py`. SM on-hand -8 (settled nightly); COGS at 23 Dec metal price. A5 job 337 at SM |
 
 ## 6. Open items
 
