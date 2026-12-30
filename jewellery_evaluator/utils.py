@@ -5,6 +5,7 @@
 
 import hashlib
 import json
+import math
 import re
 from datetime import date as _date
 from decimal import ROUND_HALF_UP, Decimal
@@ -1367,6 +1368,41 @@ GOLD_KARAT_OTHER_ACCOUNTS = {
     },
 }
 GOLD_KARAT_CURRENCY = {"24K": "G24", "21K": "G21", "18K": "G18"}
+
+
+# Expense accounts that are never a shop paying a bill: stock and workshop
+# losses, exchange differences and discounts are booked by other flows.
+NON_SHOP_EXPENSE_CODES = {"400036", "400053", "400071", "400079"} | {
+    codes[kind]
+    for codes in GOLD_KARAT_OTHER_ACCOUNTS.values()
+    for kind in ("manufacturing_loss", "purity_difference")
+}
+
+
+def is_shop_expense_account(code: str | None, account_type: str | None) -> bool:
+    """True when the register's Expense window may book to this account.
+
+    Operating expenses only (400xxx, type "expense"): cost of sales and
+    depreciation have their own types, 999xxx is the cash difference.
+    """
+    code = code or ""
+    return (
+        account_type == "expense" and code.startswith("400") and code not in NON_SHOP_EXPENSE_CODES
+    )
+
+
+def expense_amount(value) -> float:
+    """The amount typed at the register, to the piastre. ValueError if unusable."""
+    try:
+        amount = float(value)
+    except (TypeError, ValueError):
+        raise ValueError("not a number") from None
+    if not math.isfinite(amount):
+        raise ValueError("not a number")
+    amount = round(amount, 2)
+    if amount <= 0:
+        raise ValueError("must be above zero")
+    return amount
 
 
 def jewellery_account_codes(jewellery_type: str | None, gold_purity: str | None) -> dict | None:

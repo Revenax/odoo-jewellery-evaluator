@@ -21,6 +21,7 @@ from . import (
     pos_acquisition,  # noqa: F401
     pos_cash_ops,  # noqa: F401
     pos_config,  # noqa: F401
+    pos_expense,  # noqa: F401
     pos_make_payment,  # noqa: F401
     pos_order,  # noqa: F401
     pos_price_board,  # noqa: F401

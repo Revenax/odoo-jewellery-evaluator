@@ -34,17 +34,31 @@ class AccountMove(models.Model):
         "double-posting cash out of the Vault. See models/pos_cash_ops.py.",
     )
 
+    jewellery_expense_session_id = fields.Many2one(
+        "pos.session",
+        string="Expense register session",
+        index="btree_not_null",
+        copy=False,
+        readonly=True,
+        ondelete="set null",
+        help="Set on an expense registered at the POS. See models/pos_expense.py.",
+    )
+    jewellery_paid_from_journal_id = fields.Many2one(
+        "account.journal",
+        string="Expense paid from",
+        copy=False,
+        readonly=True,
+        ondelete="set null",
+    )
+
     # Belt-and-suspenders against concurrent double-submit: Postgres treats NULLs
     # as distinct, so the (vast majority) keyless moves are unaffected; only two
     # cash-ops entries sharing a token collide — the second insert fails instead
     # of double-posting.
-    _sql_constraints = [
-        (
-            "jewellery_cash_ops_key_uniq",
-            "unique(jewellery_cash_ops_key)",
-            "A POS cash operation with this idempotency key already exists.",
-        ),
-    ]
+    _jewellery_cash_ops_key_uniq = models.Constraint(
+        "unique(jewellery_cash_ops_key)",
+        "A POS cash operation with this idempotency key already exists.",
+    )
 
     def _post(self, soft=True):
         """A manual customer invoice (created in Invoicing, not the POS) must take

@@ -1,6 +1,6 @@
 {
     "name": "Jewellery Evaluator",
-    "version": "19.0.4.4.0",
+    "version": "19.0.4.5.0",
     "category": "Sales/Point of Sale",
     "summary": "Automated gold pricing with live API updates and POS price enforcement",
     "description": """
@@ -64,6 +64,7 @@
             "jewellery_evaluator/static/src/scss/pos_helpers.scss",
             "jewellery_evaluator/static/src/scss/pos_transfer.scss",
             "jewellery_evaluator/static/src/scss/pos_purchase.scss",
+            "jewellery_evaluator/static/src/scss/pos_expense.scss",
             "jewellery_evaluator/static/src/scss/pos_invoice_preview.scss",
             "jewellery_evaluator/static/src/scss/pos_rap_viewer.scss",
             "jewellery_evaluator/static/src/scss/pos_ledger.scss",
@@ -74,6 +75,7 @@
             "jewellery_evaluator/static/src/js/pos_cash_ops.js",
             "jewellery_evaluator/static/src/js/pos_transfer.js",
             "jewellery_evaluator/static/src/js/pos_purchase.js",
+            "jewellery_evaluator/static/src/js/pos_expense.js",
             "jewellery_evaluator/static/src/js/pos_line_weight.js",
             "jewellery_evaluator/static/src/js/pos_serial_no_qty.js",
             "jewellery_evaluator/static/src/js/pos_quick_partner.js",
@@ -89,6 +91,7 @@
             "jewellery_evaluator/static/src/xml/pos_cash_ops.xml",
             "jewellery_evaluator/static/src/xml/pos_transfer.xml",
             "jewellery_evaluator/static/src/xml/pos_purchase.xml",
+            "jewellery_evaluator/static/src/xml/pos_expense.xml",
             "jewellery_evaluator/static/src/xml/pos_line_weight.xml",
             "jewellery_evaluator/static/src/xml/pos_serial_no_qty.xml",
             "jewellery_evaluator/static/src/xml/pos_gift_invoice.xml",

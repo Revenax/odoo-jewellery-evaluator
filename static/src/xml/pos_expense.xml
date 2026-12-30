@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Copyright 2026 Revenax Digital Services
+    Author: Mohamed A. Abdallah
+    Website: https://www.revenax.com
+
+    Expense window, on the shared HelperDialog (pos_helpers.xml). Logic: pos_expense.js.
+-->
+<templates xml:space="preserve">
+
+    <t t-name="jewellery_evaluator.ExpensePopup">
+        <HelperDialog title.translate="Expense" icon="'fa-file-text-o'" close="props.close"
+                      status="state.status" statusText="state.statusText">
+            <div t-on-input="() => this.state.error = ''" t-on-change="() => this.state.error = ''">
+                <div class="o_mjh_row">
+                    <div class="o_mjh_field">
+                        <label>Category</label>
+                        <select t-model="state.accountId" name="category">
+                            <option value="">Choose…</option>
+                            <t t-foreach="state.categories" t-as="c" t-key="c.id">
+                                <option t-att-value="c.id" t-esc="c.name"/>
+                            </t>
+                        </select>
+                    </div>
+                    <div class="o_mjh_field">
+                        <label>Amount <span class="o_mjh_hint">EGP</span></label>
+                        <input type="number" name="amount" inputmode="decimal" step="0.01" min="0" t-model="state.amount"/>
+                    </div>
+                </div>
+                <div class="o_mjh_field">
+                    <label>Paid from</label>
+                    <select t-model="state.journalId" name="paid_from">
+                        <t t-foreach="state.journals" t-as="j" t-key="j.id">
+                            <option t-att-value="j.id" t-esc="j.name"/>
+                        </t>
+                    </select>
+                </div>
+                <div class="o_mjh_field">
+                    <label>What for</label>
+                    <input type="text" name="what" dir="auto" maxlength="200" autocomplete="off" t-model="state.what"/>
+                </div>
+                <div class="o_mjh_field">
+                    <label>Paid to <span class="o_mjh_hint">optional</span></label>
+                    <input type="text" name="paid_to" dir="auto" maxlength="200" autocomplete="off" t-model="state.paidTo"/>
+                </div>
+            </div>
+            <div t-if="summary" class="o_mjh_note" t-esc="summary"/>
+            <div t-if="state.error" class="o_mjh_error" t-esc="state.error"/>
+            <div t-if="state.recent.length" class="o_mje_recent">
+                <div class="o_mje_recent_title">Recorded this shift</div>
+                <div t-foreach="state.recent" t-as="r" t-key="r.id" class="o_mje_row">
+                    <div class="o_mje_main">
+                        <span class="o_mje_what" dir="auto" t-esc="r.what"/>
+                        <span class="o_mje_sub"><t t-esc="r.category"/>, from <t t-esc="r.paid_from"/></span>
+                    </div>
+                    <span class="o_mje_amount" t-esc="fmtNumber(r.amount)"/>
+                </div>
+            </div>
+            <t t-set-slot="footer">
+                <button class="o_mjh_btn" t-att-disabled="state.busy" t-on-click="() => this.props.close()">Cancel</button>
+                <button class="o_mjh_btn o_mjh_btn_primary" t-att-disabled="state.busy or state.status !== 'ready'" t-on-click="() => this.confirm()">
+                    <i t-if="state.busy" class="fa fa-circle-o-notch fa-spin"/>
+                    <t t-if="state.busy">Saving…</t>
+                    <t t-else="">Record expense</t>
+                </button>
+            </t>
+        </HelperDialog>
+    </t>
+
+</templates>
